@@ -1,2 +1,3 @@
-# Sticker Sound Test 0.1
-Prueba Android nativa con tres stickers y audio Opus. Compilar mediante GitHub Actions. Los recursos de prueba se generan durante la compilación con Pillow, eSpeak y FFmpeg. Requiere WhatsApp Android 2.26.48.10 o superior y disponibilidad de la función en la cuenta.
+# Sticker Sound Studio 0.2
+Editor local experimental para Android 9+ ARM64. Selección de video, recorte temporal, audio original o archivo alternativo, imágenes estáticas y exportación por paquetes a WhatsApp. Cada paquete debe contener 3–30 stickers del mismo tipo. Se conserva el prototipo anterior como aplicación separada. Requiere prueba física de conversión y exportación.
+Motor multimedia: FFmpegKit mantenido, variante LGPL, versión 8.1.7. Fuente y condiciones de licencia: https://github.com/ffmpegkit-maintained/ffmpeg . Antes de distribución comercial, revisar las obligaciones LGPL y de las dependencias.
