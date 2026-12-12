@@ -3,7 +3,7 @@ android {
  namespace = "py.stickersound.test"
  compileSdk = 35
  defaultConfig { ndk { abiFilters += listOf("arm64-v8a") } }
- defaultConfig { applicationId = "py.stickersound.studio"; minSdk = 28; targetSdk = 34; versionCode = 3; versionName = "0.3" }
+ defaultConfig { applicationId = "py.stickersound.studio"; minSdk = 28; targetSdk = 34; versionCode = 4; versionName = "0.4" }
  androidResources { noCompress += listOf("webp", "opus", "png") }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
