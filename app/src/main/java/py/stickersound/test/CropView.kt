@@ -10,7 +10,7 @@ import kotlin.math.max
 internal data class CropSpec(val zoom:Float=1f,val x:Float=.5f,val y:Float=.5f){
  fun filter():String{
   val z=zoom.coerceIn(1f,4f)
-  val side="max(2,trunc(min(iw\\,ih)/"+z+"/2)*2)"
+  val side="max(2\\,trunc(min(iw\\,ih)/"+z+"/2)*2)"
   return "crop=w="+side+":h="+side+":x=trunc((iw-ow)*"+x.coerceIn(0f,1f)+"/2)*2:y=trunc((ih-oh)*"+y.coerceIn(0f,1f)+"/2)*2"
  }
 }
