@@ -11,6 +11,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.provider.MediaStore
+import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -20,11 +23,16 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 class MainActivity:Activity(){
- private val bgColor=Color.rgb(12,23,27)
- private val panel=Color.rgb(24,42,46)
- private val accent=Color.rgb(51,224,160)
+ private val bgColor=Color.rgb(8,23,29)
+ private val panel=Color.rgb(24,47,53)
+ private val accent=Color.rgb(56,225,182)
  private val muted=Color.rgb(172,192,193)
  private lateinit var root:LinearLayout
+ private lateinit var home:LinearLayout
+ private lateinit var scroll:ScrollView
+ private lateinit var nav:LinearLayout
+ private var activePage=0
+ private lateinit var libraryStatus:TextView
  private lateinit var editor:LinearLayout
  private lateinit var library:LinearLayout
  private lateinit var status:TextView
@@ -62,14 +70,73 @@ class MainActivity:Activity(){
  private fun section()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=shape(panel);setPadding(dp(14),dp(14),dp(14),dp(14))}
  private fun add(parent:LinearLayout,v:View,h:Int=-2,margin:Int=8){parent.addView(v,LinearLayout.LayoutParams(-1,if(h<0)h else dp(h)).apply{topMargin=dp(margin)})}
  private fun button(t:String,primary:Boolean=false,action:()->Unit)=Button(this).apply{text=t;isAllCaps=false;textSize=15f;setTextColor(if(primary)bgColor else Color.WHITE);background=shape(if(primary)accent else Color.rgb(45,67,72),12);setOnClickListener{action()}}
+ private fun gradient()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(13,119,117),Color.rgb(38,194,157),Color.rgb(24,135,149))).apply{cornerRadius=dp(24).toFloat()}
+ private fun tile(icon:String,title:String,sub:String="",hero:Boolean=false,action:()->Unit):LinearLayout=LinearLayout(this).apply{
+ orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(9),dp(10),dp(9),dp(10))
+ background=if(hero)gradient() else shape(panel,20)
+ val symbol=label(icon,if(hero)40f else 28f,if(hero)Color.WHITE else accent,true).apply{gravity=Gravity.CENTER}
+ add(this,symbol,margin=0)
+ add(this,label(title,if(hero)19f else 14f,Color.WHITE,true).apply{gravity=Gravity.CENTER},margin=8)
+ if(sub.isNotBlank())add(this,label(sub,12f,if(hero)Color.WHITE else muted).apply{gravity=Gravity.CENTER},margin=4)
+ isClickable=true;isFocusable=true;setOnClickListener{action()}
+ }
+ private fun weighted(row:LinearLayout,v:View,weight:Float=1f,height:Int=-1,left:Int=0){
+ row.addView(v,LinearLayout.LayoutParams(0,if(height<0)height else dp(height),weight).apply{leftMargin=dp(left)})
+ }
+ private fun go(page:Int){
+ if(activePage==1 && page!=1)stopPreview()
+ activePage=page
+ home.visibility=if(page==0)View.VISIBLE else View.GONE
+ editor.visibility=if(page==1)View.VISIBLE else View.GONE
+ library.visibility=if(page==2)View.VISIBLE else View.GONE
+ if(page==2)showLibrary()
+ for(i in 0 until nav.childCount){
+ val t=nav.getChildAt(i) as TextView
+ t.setTextColor(if(i==page)accent else muted)
+ t.background=if(i==page)shape(Color.rgb(26,61,61),14) else null
+ }
+ scroll.post{scroll.scrollTo(0,0)}
+ }
+ private fun selectMedia(){if(busy)return;AlertDialog.Builder(this).setTitle("Crear sticker").setItems(arrayOf("Desde un video","Desde una imagen")){_,i->if(i==0)pick("video/*",101)else pick("image/*",102)}.show()}
+ private fun buildHome(){
+ add(home,label("ESTUDIO MULTIMEDIA",11f,accent,true),margin=0)
+ add(home,label("Crea. Recorta. Comparte.",23f,Color.WHITE,true),margin=4)
+ add(home,label("Tus momentos, ahora con sonido."),margin=4)
+ val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+ weighted(top,tile("♫","Crear sticker\ncon audio","Imagen o video",true){selectMedia()},2f)
+ val side=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+ side.addView(tile("✂","Recortar video"){pick("video/*",101)},LinearLayout.LayoutParams(-1,0,1f))
+ side.addView(tile("▧","Desde imagen"){pick("image/*",102)},LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=dp(10)})
+ weighted(top,side,1f,left=10);add(home,top,214,20)
+ add(home,label("VIDEO",17f,Color.WHITE,true),margin=24)
+ val videos=LinearLayout(this)
+ weighted(videos,tile("▶","Galería de\nvideos"){pick("video/*",101)})
+ weighted(videos,tile("✂","Editor de\nvideo"){if(source!=null && video)go(1)else pick("video/*",101)},left=9)
+ weighted(videos,tile("▤","Mis\nanimados"){go(2)},left=9)
+ add(home,videos,112,10)
+ add(home,label("IMAGEN Y AUDIO",17f,Color.WHITE,true),margin=24)
+ val audio=LinearLayout(this)
+ weighted(audio,tile("▧","Galería de\nfotos"){pick("image/*",102)})
+ weighted(audio,tile("♫","Añadir\nsonido"){if(source==null){Toast.makeText(this,"Selecciona primero una imagen o video",Toast.LENGTH_SHORT).show();selectMedia()}else{go(1);pick("audio/*",103)}},left=9)
+ weighted(audio,tile("≋","Recortar\naudio"){if(source==null){Toast.makeText(this,"Selecciona primero el sticker que deseas editar",Toast.LENGTH_SHORT).show();selectMedia()}else{go(1);pick("audio/*",103)}},left=9)
+ add(home,audio,112,10)
+ add(home,label("PRIVADO · SIN PUBLICIDAD · PROCESAMIENTO LOCAL",10f,muted,true).apply{gravity=Gravity.CENTER},margin=26)
+ }
  override fun onCreate(b:Bundle?){
  super.onCreate(b);window.statusBarColor=bgColor;window.navigationBarColor=bgColor
- root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(18),dp(16),dp(24));setBackgroundColor(bgColor)}
- setContentView(ScrollView(this).apply{isFillViewport=true;addView(root)})
- add(root,label("STICKER SOUND  /  STUDIO",12f,accent,true),margin=0)
- add(root,label("Crea. Recorta. Comparte.",27f,Color.WHITE,true),margin=3)
- add(root,label("Editor local · Versión 0.2 de prueba"),margin=2)
- editor=section();add(root,editor,margin=16)
+ val shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(bgColor)}
+ val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(18),dp(13),dp(18),dp(9))}
+ header.addView(label("Sticker Sound Studio",22f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
+ header.addView(label("0.3",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
+ shell.addView(header)
+ root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(9),dp(16),dp(24));setBackgroundColor(bgColor)}
+ scroll=ScrollView(this).apply{isFillViewport=true;addView(root);isVerticalScrollBarEnabled=false}
+ shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+ nav=LinearLayout(this).apply{setPadding(dp(10),dp(7),dp(10),dp(8));setBackgroundColor(panel)}
+ listOf("⌂\nInicio","✂\nEditor","▤\nPaquetes").forEachIndexed{i,t->weighted(nav,label(t,13f,muted,true).apply{gravity=Gravity.CENTER;setOnClickListener{go(i)}},height=56,left=if(i==0)0 else 6)}
+ shell.addView(nav);setContentView(shell)
+ home=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};add(root,home,margin=0);buildHome()
+ editor=section();add(root,editor,margin=4)
  add(editor,label("01  ·  Selecciona tu contenido",17f,Color.WHITE,true),margin=0)
  pickVideo=button("Elegir video de galería",true){pick("video/*",101)}
  pickImage=button("Elegir imagen"){pick("image/*",102)}
@@ -96,13 +163,26 @@ class MainActivity:Activity(){
  audioStartBar.setOnSeekBarChangeListener(listener(true,true));audioEndBar.setOnSeekBarChangeListener(listener(false,true))
  generate=button("Crear sticker",true){convert()};add(editor,generate,54)
  status=label("Elige una imagen o un video para empezar.",14f,accent);add(editor,status)
- library=section();add(root,library,margin=16);showLibrary();refresh()
+ library=section();add(root,library,margin=4);libraryStatus=label("",14f,accent);showLibrary();refresh();go(0)
+ val tint=ColorStateList.valueOf(accent)
+ listOf(startBar,endBar,audioStartBar,audioEndBar).forEach{it.progressTintList=tint;it.thumbTintList=tint}
+ keep.buttonTintList=tint
  }
- private fun pick(type:String,code:Int){if(busy)return;stopPreview();startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);this.type=type},code)}
+ private fun pick(type:String,code:Int){
+ if(busy)return;stopPreview()
+ if(code!=103){
+ if(Build.VERSION.SDK_INT>=33){
+ try{startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).apply{this.type=type},code);return}catch(_:Exception){}
+ }
+ try{startActivityForResult(Intent(Intent.ACTION_PICK).apply{setDataAndType(if(code==101)MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI,type);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)},code);return}catch(_:Exception){}
+ try{startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply{this.type=type;addCategory(Intent.CATEGORY_OPENABLE)},code);return}catch(_:Exception){}
+ }
+ try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);this.type=type},code)}catch(_:Exception){Toast.makeText(this,"No hay un selector disponible",Toast.LENGTH_LONG).show()}
+ }
  private fun getDuration(u:Uri):Int{val r=MediaMetadataRetriever();return try{r.setDataSource(this,u);r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull()?:0}finally{r.release()}}
  @Deprecated("Activity result") override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
  super.onActivityResult(requestCode,resultCode,data)
- if(requestCode==200){status.text=if(resultCode==RESULT_OK)"Paquete añadido. Prueba los stickers en WhatsApp." else data?.getStringExtra("validation_error")?:"Importación sin confirmación.";return}
+ if(requestCode==200){val msg=if(resultCode==RESULT_OK)"Paquete añadido. Prueba los stickers en WhatsApp." else data?.getStringExtra("validation_error")?:"Importación sin confirmación.";status.text=msg;libraryStatus.text=msg;Toast.makeText(this,msg,Toast.LENGTH_LONG).show();return}
  if(resultCode!=RESULT_OK)return
  val u=data?.data?:return
  try{
@@ -114,7 +194,7 @@ class MainActivity:Activity(){
  updating=true;startBar.max=d;endBar.max=d;startBar.progress=0;endBar.progress=d.coerceAtMost(10000);updating=false
  if(v){photo.visibility=View.GONE;videoView.visibility=View.VISIBLE;videoView.setVideoURI(u)}else{videoView.stopPlayback();videoView.visibility=View.GONE;photo.visibility=View.VISIBLE;photo.setImageURI(u)}
  }
- status.text="Archivo seleccionado.";refresh()
+ status.text="Archivo seleccionado.";refresh();go(1)
  }catch(e:Exception){status.text=e.message?:"No se pudo abrir el archivo"}
  }
  private fun time(ms:Int)=String.format(Locale.US,"%d:%05.2f",ms/60000,(ms%60000)/1000.0)
@@ -160,7 +240,7 @@ class MainActivity:Activity(){
  }
  }
  private fun showLibrary(){
- library.removeAllViews();add(library,label("03  ·  Mis paquetes",20f,Color.WHITE,true),margin=0)
+ library.removeAllViews();add(library,label("Mis paquetes",22f,Color.WHITE,true),margin=0);add(library,libraryStatus,margin=4)
  PACKS.forEach{id->
  val items=stickers(this,id)
  add(library,label(packName(id)+"  ·  "+items.size+"/30",17f,Color.WHITE,true),margin=15)
@@ -182,8 +262,9 @@ class MainActivity:Activity(){
  add(library,label("WhatsApp requiere 3–30 stickers del mismo tipo por paquete."))
  }
  private fun chooseWhatsApp(id:String){AlertDialog.Builder(this).setTitle("Exportar paquete").setItems(arrayOf("WhatsApp","WhatsApp Business")){_,n->
- try{startActivityForResult(Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply{setPackage(if(n==0)"com.whatsapp" else "com.whatsapp.w4b");putExtra("sticker_pack_id",id);putExtra("sticker_pack_authority",AUTHORITY);putExtra("sticker_pack_name",packName(id))},200)}catch(e:Exception){status.text="No se pudo abrir WhatsApp: "+e.message}
+ try{startActivityForResult(Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply{setPackage(if(n==0)"com.whatsapp" else "com.whatsapp.w4b");putExtra("sticker_pack_id",id);putExtra("sticker_pack_authority",AUTHORITY);putExtra("sticker_pack_name",packName(id))},200)}catch(e:Exception){libraryStatus.text="No se pudo abrir WhatsApp: "+e.message}
  }.show()}
+ @Deprecated("Back navigation") override fun onBackPressed(){if(activePage!=0)go(0)else super.onBackPressed()}
  override fun onPause(){super.onPause();stopPreview()}
  override fun onDestroy(){stopPreview();worker.shutdown();super.onDestroy()}
 }
