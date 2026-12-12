@@ -32,13 +32,13 @@ internal object Converter{
  }
  return frames>=2
  }
- fun create(c:Context,source:Uri,video:Boolean,start:Int,end:Int,keepAudio:Boolean,alternate:Uri?,audioStart:Int,audioEnd:Int,onProgress:(String)->Unit):File{
+ fun render(c:Context,source:Uri,video:Boolean,start:Int,end:Int,keepAudio:Boolean,alternate:Uri?,audioStart:Int,audioEnd:Int,crop:CropSpec,onProgress:(String)->Unit):File{
  val id=if(video)"videos" else "imagenes"
- require(stickers(c,id).size<30){"El paquete ya contiene 30 stickers."}
  val token=java.util.UUID.randomUUID().toString().replace("-","")
  val work=File(c.cacheDir,"edit-"+token).apply{mkdirs()}
  val input=File(work,"source");val image=File(work,"sticker.webp");val sound=File(work,"sound.opus");val tray=File(work,"tray.png")
  val length=(end-start).coerceIn(250,10000)
+ var success=false
  try{
  onProgress("Leyendo archivo…");copy(c,source,input)
  val prefix=if(video)arrayOf("-ss",seconds(start),"-i",input.path,"-t",seconds(length)) else arrayOf("-i",input.path)
@@ -51,7 +51,7 @@ internal object Converter{
  image.delete()
  val sz=sizes[i]
  val scale="scale="+sz+":"+sz+":force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
- val filter=if(video)"fps="+fpsList[i]+","+scale else scale
+ val filter=crop.filter()+","+(if(video)"fps="+fpsList[i]+","+scale else scale)
  val opts=if(video)arrayOf("-c:v","libwebp_anim","-loop","0") else arrayOf("-c:v","libwebp","-frames:v","1")
  exec("-y",*prefix,"-map","0:v:0","-vf",filter,"-an",*opts,"-q:v",qualities[i].toString(),"-compression_level","4","-pix_fmt","yuva420p",image.path)
  if(image.length() in 1L..(if(video)490000L else 98000L) && (!video || hasAnimation(image))){ok=true;break}
@@ -67,17 +67,26 @@ internal object Converter{
  require(sound.length() in 1L..1000000L){"Audio fuera de límite."}
  }
  }
- val dest=packDir(c,id)
- if(!File(dest,"tray.png").exists()){
  val trayPrefix=if(video)arrayOf("-ss",seconds(start),"-i",input.path) else arrayOf("-i",input.path)
- exec("-y",*trayPrefix,"-frames:v","1","-vf","scale=96:96:force_original_aspect_ratio=decrease,format=rgba,pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x00000000","-an",tray.path)
+ exec("-y",*trayPrefix,"-frames:v","1","-vf",crop.filter()+",scale=96:96,format=rgba","-an",tray.path)
  require(tray.length() in 1L..50000L){"Icono inválido."}
- tray.copyTo(File(dest,"tray.png"),overwrite=true)
+ input.delete();File(work,"audio-source").delete()
+ success=true;return image
+ }finally{if(!success)work.deleteRecursively()}
  }
- val result=File(dest,token+".webp")
- if(sound.exists())sound.copyTo(File(dest,token+".opus"))
- try{image.copyTo(result)}catch(e:Exception){File(dest,token+".opus").delete();result.delete();throw e}
+ fun saveDraft(c:Context,image:File,video:Boolean):File{
+ val id=if(video)"videos" else "imagenes"
+ require(stickers(c,id).size<30){"El paquete ya contiene 30 stickers."}
+ require(image.isFile){"Vista previa no disponible."}
+ val work=image.parentFile?:error("Borrador inválido.")
+ val sound=File(work,"sound.opus");val tray=File(work,"tray.png")
+ val dest=packDir(c,id);val token=java.util.UUID.randomUUID().toString().replace("-","")
+ val result=File(dest,token+".webp");val outputSound=File(dest,token+".opus")
+ try{
+ if(!File(dest,"tray.png").exists())tray.copyTo(File(dest,"tray.png"),overwrite=true)
+ if(sound.exists())sound.copyTo(outputSound)
+ image.copyTo(result)
+ }catch(e:Exception){result.delete();outputSound.delete();throw e}
  bump(c,id);return result
- }finally{work.deleteRecursively()}
  }
 }
