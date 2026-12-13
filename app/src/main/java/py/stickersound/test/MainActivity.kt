@@ -56,6 +56,7 @@ class MainActivity:Activity(){
  private var scenePlaying=false
  private var sceneDragging=false
  private var sceneRequest=0
+ private var lastSceneSeek=0L
  private lateinit var zoomBar:SeekBar
  private lateinit var zoomLabel:TextView
  private lateinit var resetCrop:Button
@@ -316,8 +317,8 @@ class MainActivity:Activity(){
  scenePlaying=true;scenePlay.text="Ⅱ Pausar";cropView.visibility=View.GONE;cropControls.visibility=View.GONE;sceneView.visibility=View.VISIBLE
  timeline.position(sceneAt)
  if(sceneUri!=u){scenePlayer=null;sceneUri=u;sceneView.setVideoURI(u)}
- val token=++sceneRequest
- handler.postDelayed({if(token==sceneRequest&&scenePlaying)applySceneSeek()},if(finished)0L else 75L)
+ val now=android.os.SystemClock.uptimeMillis()
+ if(finished||now-lastSceneSeek>=140L){lastSceneSeek=now;applySceneSeek()}
  handler.removeCallbacks(sceneTick);handler.postDelayed(sceneTick,90)
  }
  private fun showDraft(file:File,v:Boolean){
