@@ -22,6 +22,16 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug --no-daemon
+      - name: Verify branding images packaged
+        run: |
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as apk:
+              assets = [n for n in apk.namelist() if n.endswith('/studio_icon.webp') or n.endswith('/studio_splash.webp')]
+              assert len(assets) == 2, assets
+              assert all(apk.read(n)[:4] == b'RIFF' and apk.read(n)[8:12] == b'WEBP' for n in assets)
+              print(assets)
+          PY
       - name: Verify SmartException class packaged in APK
         run: |
           mkdir -p /tmp/studio-dex
@@ -32,11 +42,11 @@ jobs:
           grep -F 'Lcom/arthenica/smartexception/java/Exceptions;' /tmp/studio-dex/classes.txt
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.7.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: StickerSoundStudio-0.6-TEST-APK
-          path: StickerSoundStudio-0.6.apk
+          name: StickerSoundStudio-0.7-TEST-APK
+          path: StickerSoundStudio-0.7.apk
           if-no-files-found: error
 
       - name: Generate synthetic H264/AAC test video
