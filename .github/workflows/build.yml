@@ -32,9 +32,28 @@ jobs:
           grep -F 'Lcom/arthenica/smartexception/java/Exceptions;' /tmp/studio-dex/classes.txt
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.6.apk
+      - name: Generate synthetic H264/AAC test video
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x180:rate=30 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac app/src/androidTest/assets/fixture.mp4
+      - name: Enable KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android runtime conversion test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: StickerSoundStudio-APK
-          path: StickerSoundStudio-0.5.apk
+          path: StickerSoundStudio-0.6.apk
           if-no-files-found: error
