@@ -33,6 +33,12 @@ jobs:
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
           cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.6.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickerSoundStudio-0.6-TEST-APK
+          path: StickerSoundStudio-0.6.apk
+          if-no-files-found: error
+
       - name: Generate synthetic H264/AAC test video
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -50,10 +56,5 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -accel off
           script: gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: StickerSoundStudio-APK
-          path: StickerSoundStudio-0.6.apk
-          if-no-files-found: error
