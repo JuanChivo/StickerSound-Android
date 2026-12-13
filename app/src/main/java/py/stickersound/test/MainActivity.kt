@@ -45,6 +45,17 @@ class MainActivity:Activity(){
  private lateinit var audioStartBar:SeekBar
  private lateinit var audioEndBar:SeekBar
  private lateinit var cropView:CropView
+ private lateinit var sceneView:VideoView
+ private lateinit var timeline:SceneTimeline
+ private lateinit var sceneTools:LinearLayout
+ private lateinit var scenePlay:Button
+ private lateinit var cropControls:LinearLayout
+ private var sceneUri:Uri?=null
+ private var scenePlayer:MediaPlayer?=null
+ private var sceneAt=0
+ private var scenePlaying=false
+ private var sceneDragging=false
+ private var sceneRequest=0
  private lateinit var zoomBar:SeekBar
  private lateinit var zoomLabel:TextView
  private lateinit var resetCrop:Button
@@ -89,7 +100,7 @@ class MainActivity:Activity(){
  }
  private fun go(page:Int){
  if(busy && page!=activePage)return
- if(activePage==1 && page!=1)stopPreview()
+ if(activePage==1 && page!=1){stopPreview();stopScene(true)}
  activePage=page
  home.visibility=if(page==0)View.VISIBLE else View.GONE
  editor.visibility=if(page==1)View.VISIBLE else View.GONE
@@ -119,7 +130,7 @@ class MainActivity:Activity(){
  val shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(bgColor)}
  val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(18),dp(13),dp(18),dp(9))}
  header.addView(label("Sticker Sound Studio",22f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
- header.addView(label("0.4",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
+ header.addView(label("0.5",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
  shell.addView(header)
  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(9),dp(16),dp(24));setBackgroundColor(bgColor)}
  scroll=ScrollView(this).apply{isFillViewport=true;addView(root);isVerticalScrollBarEnabled=false}
@@ -135,23 +146,43 @@ class MainActivity:Activity(){
  pickImage=button("Elegir imagen"){pick("image/*",102)}.apply{visibility=View.GONE}
  sourceLabel=label("Selecciona una imagen o video");add(editor,sourceLabel)
  add(editor,label("01  ·  Encuadre",17f,Color.WHITE,true),margin=16)
- cropView=CropView(this);add(editor,cropView,300)
- add(editor,label("Arrastra el cuadro o usa dos dedos para ampliar.",12f))
- zoomLabel=label("Zoom 1,0×");add(editor,zoomLabel)
+ cropView=CropView(this);add(editor,cropView,280)
+ sceneView=VideoView(this).apply{
+ visibility=View.GONE
+ setOnPreparedListener{mp->scenePlayer=mp;mp.isLooping=false;applySceneSeek()}
+ setOnCompletionListener{scenePlaying=false;scenePlay.text="▶ Reproducir fragmento";handler.removeCallbacks(sceneTick)}
+ setOnErrorListener{_,_,_->stopScene(true);status.text="No se pudo reproducir el video original.";true}
+ }
+ add(editor,sceneView,280)
+ cropControls=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+ add(editor,cropControls,margin=0)
+ add(cropControls,label("Arrastra el cuadro o usa dos dedos para ampliar.",12f))
+ zoomLabel=label("Zoom 1,0×");add(cropControls,zoomLabel)
  zoomBar=SeekBar(this).apply{max=300}
- add(editor,zoomBar)
+ add(cropControls,zoomBar)
  zoomBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
  override fun onStartTrackingTouch(s:SeekBar){}
  override fun onStopTrackingTouch(s:SeekBar){}
  override fun onProgressChanged(s:SeekBar,p:Int,user:Boolean){if(user)cropView.setZoom(1f+p/100f)}
  })
  cropView.changed={spec->zoomLabel.text=String.format(Locale.US,"Zoom %.2f×",spec.zoom);zoomBar.progress=((spec.zoom-1f)*100f).toInt()}
- resetCrop=button("Restablecer encuadre"){cropView.reset()};add(editor,resetCrop,42)
+ resetCrop=button("Restablecer encuadre"){cropView.reset()};add(cropControls,resetCrop,42)
  trimLabel=label("Selecciona el fragmento");add(editor,trimLabel)
  startBar=SeekBar(this);endBar=SeekBar(this)
- add(editor,startBar);add(editor,endBar)
- startBar.setOnSeekBarChangeListener(listener(true,false));endBar.setOnSeekBarChangeListener(listener(false,false))
- previewButton=button("Actualizar fotograma"){loadFrame(false)}.apply{visibility=View.GONE}
+ sceneTools=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+ add(editor,sceneTools,margin=4)
+ timeline=SceneTimeline(this);add(sceneTools,timeline,76)
+ add(sceneTools,label("Arrastra los extremos para recortar; toca una escena para escucharla.",12f))
+ val playback=LinearLayout(this)
+ scenePlay=button("▶ Reproducir fragmento"){if(scenePlaying){pauseScene()}else{sceneDragging=false;seekScene(if(sceneAt>=endBar.progress-100)startBar.progress else sceneAt,true)}}
+ weighted(playback,scenePlay,height=48)
+ previewButton=button("Encuadre"){stopScene(true);loadFrame(false,sceneAt)}
+ weighted(playback,previewButton,height=48,left=8);add(sceneTools,playback,48)
+ timeline.changed={a,z,at,finished->
+ updating=true;startBar.progress=a;endBar.progress=z;updating=false
+ sceneDragging=!finished;trimLabel.text="Inicio "+time(a)+"  |  Final "+time(z)+"  |  "+time(z-a)
+ seekScene(at,finished)
+ }
  add(editor,label("02  ·  Sonido",17f,Color.WHITE,true),margin=18)
  keep=CheckBox(this).apply{text="Conservar audio original del video";setTextColor(Color.WHITE);isChecked=true}
  add(editor,keep)
@@ -171,7 +202,7 @@ class MainActivity:Activity(){
  keep.buttonTintList=tint
  }
  private fun pick(type:String,code:Int){
- if(busy)return;stopPreview()
+ if(busy)return;stopPreview();stopScene(true)
  if(code!=103){
  if(Build.VERSION.SDK_INT>=33){
  try{startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).apply{this.type=type},code);return}catch(_:Exception){}
@@ -192,9 +223,9 @@ class MainActivity:Activity(){
  else if(requestCode==101 || requestCode==102){
  val v=requestCode==101;val d=if(v)getDuration(u) else 0
  if(v)require(d>=250){"El video debe durar al menos 0,25 s."}
- source=u;video=v;duration=d;alternate=null;audioDuration=0;keep.isChecked=true
+ stopScene(true);source=u;video=v;duration=d;alternate=null;audioDuration=0;keep.isChecked=true;sceneAt=0
  updating=true;startBar.max=d;endBar.max=d;startBar.progress=0;endBar.progress=d.coerceAtMost(10000);updating=false
- frameReady=false;cropView.setFrame(null,true);loadFrame(true)
+ frameReady=false;cropView.setFrame(null,true);timeline.configure(d,0,endBar.progress);loadFrame(true);if(v)loadThumbnails(u,d)
  }
  status.text="Archivo seleccionado.";refresh();go(1)
  }catch(e:Exception){status.text=e.message?:"No se pudo abrir el archivo";Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()}
@@ -217,9 +248,10 @@ class MainActivity:Activity(){
  sourceLabel.text=if(source==null)"No seleccionaste ningún archivo" else if(video)"Video seleccionado · "+time(duration) else "Imagen seleccionada"
  trimLabel.text="Inicio "+time(startBar.progress)+"   |   Final "+time(endBar.progress)+"   |   "+time(endBar.progress-startBar.progress)
  trimLabel.visibility=if(video)View.VISIBLE else View.GONE
- startBar.visibility=trimLabel.visibility;endBar.visibility=trimLabel.visibility
+ sceneTools.visibility=trimLabel.visibility;timeline.isEnabled=!busy && video;scenePlay.isEnabled=!busy && video
  keep.visibility=if(video)View.VISIBLE else View.GONE
  previewButton.isEnabled=video && source!=null && !busy
+ clearAudio.visibility=if(alternate!=null)View.VISIBLE else View.GONE
  audioLabel.text=if(alternate!=null)"Audio alternativo seleccionado" else "Sin audio alternativo"
  audioTrimLabel.text="Audio: "+time(audioStartBar.progress)+" — "+time(audioEndBar.progress)
  audioTrimLabel.visibility=if(alternate!=null)View.VISIBLE else View.GONE;audioStartBar.visibility=audioTrimLabel.visibility;audioEndBar.visibility=audioTrimLabel.visibility
@@ -229,9 +261,9 @@ class MainActivity:Activity(){
  startBar.isEnabled=!busy;endBar.isEnabled=!busy;audioStartBar.isEnabled=!busy;audioEndBar.isEnabled=!busy;keep.isEnabled=!busy
  }
  private fun stopPreview(){player?.release();player=null}
- private fun loadFrame(reset:Boolean){
+ private fun loadFrame(reset:Boolean,at:Int=startBar.progress){
  val u=source?:return
- val ticket=++frameTicket;val v=video;val ms=startBar.progress
+ val ticket=++frameTicket;val v=video;val ms=at.coerceIn(0,(duration-1).coerceAtLeast(0))
  frameReady=false;refresh();status.text="Cargando encuadre…"
  worker.execute{
  try{
@@ -244,6 +276,49 @@ class MainActivity:Activity(){
  runOnUiThread{if(ticket==frameTicket&&!isDestroyed){cropView.setFrame(bitmap,reset);frameReady=true;status.text="Ajusta el encuadre y el sonido.";refresh()}}
  }catch(e:Throwable){runOnUiThread{if(ticket==frameTicket&&!isDestroyed){status.text="No se pudo cargar el encuadre: "+(e.message?:"archivo no compatible");refresh()}}}
  }
+ }
+ private fun loadThumbnails(u:Uri,d:Int){
+ worker.execute{
+ val r=MediaMetadataRetriever()
+ try{r.setDataSource(this,u);val frames=(0 until 8).map{i->try{r.getScaledFrameAtTime((d.toLong()*i/8)*1000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,160,120)}catch(_:Exception){null}}
+ runOnUiThread{if(!isDestroyed&&source==u)timeline.setFrames(frames)}
+ }catch(_:Exception){}finally{r.release()}
+ }
+ }
+ private val sceneTick=object:Runnable{override fun run(){
+ if(!scenePlaying||sceneUri==null)return
+ if(scenePlayer!=null){
+ val p=sceneView.currentPosition;timeline.position(p)
+ if(!sceneDragging&&p>=endBar.progress){pauseScene();sceneAt=startBar.progress;timeline.position(sceneAt);return}
+ }
+ handler.postDelayed(this,65)
+ }}
+ private fun pauseScene(){
+ sceneRequest++;scenePlaying=false;sceneDragging=false;handler.removeCallbacks(sceneTick)
+ if(scenePlayer!=null){sceneAt=sceneView.currentPosition.coerceIn(startBar.progress,endBar.progress);sceneView.pause()}
+ scenePlay.text="▶ Reproducir fragmento"
+ }
+ private fun stopScene(showCrop:Boolean){
+ if(!::sceneView.isInitialized)return
+ pauseScene();sceneView.stopPlayback();scenePlayer=null;sceneUri=null
+ if(showCrop){sceneView.visibility=View.GONE;cropView.visibility=View.VISIBLE;cropControls.visibility=View.VISIBLE}
+ }
+ private fun applySceneSeek(){
+ val mp=scenePlayer?:return
+ if(!scenePlaying)return
+ try{mp.seekTo(sceneAt.toLong(),MediaPlayer.SEEK_CLOSEST);sceneView.start()}catch(_:Exception){}
+ }
+ private fun seekScene(at:Int,finished:Boolean){
+ val u=source?:return
+ if(!video||busy)return
+ stopPreview()
+ sceneAt=at.coerceIn(startBar.progress,(endBar.progress-1).coerceAtLeast(startBar.progress))
+ scenePlaying=true;scenePlay.text="Ⅱ Pausar";cropView.visibility=View.GONE;cropControls.visibility=View.GONE;sceneView.visibility=View.VISIBLE
+ timeline.position(sceneAt)
+ if(sceneUri!=u){scenePlayer=null;sceneUri=u;sceneView.setVideoURI(u)}
+ val token=++sceneRequest
+ handler.postDelayed({if(token==sceneRequest&&scenePlaying)applySceneSeek()},if(finished)0L else 75L)
+ handler.removeCallbacks(sceneTick);handler.postDelayed(sceneTick,90)
  }
  private fun showDraft(file:File,v:Boolean){
  val work=file.parentFile?:return
@@ -272,7 +347,7 @@ class MainActivity:Activity(){
  private fun convert(){
  val u=source?:return
  if(busy || !frameReady)return
- stopPreview();busy=true;refresh()
+ stopPreview();stopScene(true);busy=true;refresh()
  val v=video;val a=startBar.progress;val z=endBar.progress;val k=keep.isChecked;val alt=alternate;val aa=audioStartBar.progress;val az=audioEndBar.progress;val crop=cropView.spec
  worker.execute{
  try{val draft=Converter.render(this,u,v,a,z,k,alt,aa,az,crop){msg->runOnUiThread{status.text=msg}}
@@ -306,6 +381,6 @@ class MainActivity:Activity(){
  try{startActivityForResult(Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply{setPackage(if(n==0)"com.whatsapp" else "com.whatsapp.w4b");putExtra("sticker_pack_id",id);putExtra("sticker_pack_authority",AUTHORITY);putExtra("sticker_pack_name",packName(id))},200)}catch(e:Exception){libraryStatus.text="No se pudo abrir WhatsApp: "+e.message}
  }.show()}
  @Deprecated("Back navigation") override fun onBackPressed(){if(busy)return;if(activePage!=0)go(0)else super.onBackPressed()}
- override fun onPause(){super.onPause();stopPreview()}
- override fun onDestroy(){previewDialog?.dismiss();stopPreview();worker.shutdown();super.onDestroy()}
+ override fun onPause(){super.onPause();stopPreview();stopScene(true)}
+ override fun onDestroy(){previewDialog?.dismiss();stopPreview();stopScene(true);worker.shutdown();super.onDestroy()}
 }
