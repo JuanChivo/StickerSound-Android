@@ -2,6 +2,10 @@ package py.stickersound.test
 import android.content.Context
 import android.net.Uri
 import android.media.MediaMetadataRetriever
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
@@ -19,18 +23,58 @@ internal object Converter{
  val m=MediaMetadataRetriever()
  return try{m.setDataSource(path);m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes"}catch(e:Exception){false}finally{m.release()}
  }
- private fun hasAnimation(f:File):Boolean{
- val b=f.readBytes()
- fun tag(i:Int)=String(b,i,4,Charsets.US_ASCII)
- if(b.size<12 || tag(0)!="RIFF" || tag(8)!="WEBP")return false
- var pos=12;var frames=0
- while(pos+8<=b.size){
- val n=(b[pos+4].toInt() and 255) or ((b[pos+5].toInt() and 255) shl 8) or ((b[pos+6].toInt() and 255) shl 16) or ((b[pos+7].toInt() and 255) shl 24)
- if(n<0 || n>b.size-pos-8)return false
- if(tag(pos)=="ANMF")frames++
- pos+=8+n+(n and 1)
+ private data class Attempt(val fps:Int,val quality:Int,val detail:Int)
+ private fun resize(bitmap:Bitmap,detail:Int):Bitmap{
+ if(detail>=512)return bitmap
+ val small=Bitmap.createScaledBitmap(bitmap,detail,detail,true)
+ val full=Bitmap.createScaledBitmap(small,512,512,true)
+ small.recycle();return full
  }
- return frames>=2
+ private fun frame(r:MediaMetadataRetriever,ms:Int,crop:CropSpec):Bitmap{
+ val src=r.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,1024,1024)?:r.getFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST)?:error("No se encontró un fotograma")
+ try{return NativeWebp.crop(src,crop,512)}finally{src.recycle()}
+ }
+ private fun encodeVideo(input:File,image:File,tray:File,start:Int,length:Int,crop:CropSpec,onProgress:(String)->Unit){
+ val r=MediaMetadataRetriever()
+ try{
+ r.setDataSource(input.path)
+ val first=frame(r,start,crop)
+ try{val icon=Bitmap.createScaledBitmap(first,96,96,true);try{NativeWebp.savePng(icon,tray)}finally{icon.recycle()}}finally{first.recycle()}
+ val attempts=listOf(Attempt(10,70,512),Attempt(8,55,512),Attempt(6,45,384),Attempt(5,33,320),Attempt(4,23,256),Attempt(3,16,192),Attempt(2,10,128))
+ for((attemptIndex,a) in attempts.withIndex()){
+ val count=ceil(length*a.fps/1000.0).toInt().coerceAtLeast(2)
+ val frames=ArrayList<ByteArray>();val durations=ArrayList<Int>();var bytes=0
+ for(i in 0 until count){
+ val offset=i*length/count
+ val b=frame(r,start+offset,crop)
+ val reduced=resize(b,a.detail)
+ val encoded=try{NativeWebp.encode(reduced,a.quality)}finally{if(reduced!==b)reduced.recycle();b.recycle()}
+ frames.add(encoded);durations.add((i+1)*length/count-offset);bytes+=encoded.size+32
+ if(bytes>490000)break
+ if(i%5==0)onProgress("Creando animación · intento "+(attemptIndex+1)+"/"+attempts.size+" · "+((i+1)*100/count)+"%")
+ }
+ if(frames.size==count){
+ val output=NativeWebp.animation(frames,durations)
+ if(output.size<=490000){image.writeBytes(output);return}
+ }
+ }
+ error("El video no cabe en el límite de WhatsApp. Prueba un fragmento más corto.")
+ }finally{r.release()}
+ }
+ private fun encodeImage(c:Context,source:Uri,image:File,tray:File,crop:CropSpec){
+ val bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver,source)){decoder,info,_->
+ decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
+ decoder.setTargetSampleSize((maxOf(info.size.width,info.size.height)/2048).coerceAtLeast(1))
+ }
+ val b=try{NativeWebp.crop(bitmap,crop,512)}finally{bitmap.recycle()}
+ try{
+ val icon=Bitmap.createScaledBitmap(b,96,96,true);try{NativeWebp.savePng(icon,tray)}finally{icon.recycle()}
+ for(q in listOf(85,70,55,40,25,12)){
+ val data=NativeWebp.encode(b,q)
+ if(data.size<=98000){image.writeBytes(data);return}
+ }
+ error("No se pudo reducir el peso de la imagen.")
+ }finally{b.recycle()}
  }
  fun render(c:Context,source:Uri,video:Boolean,start:Int,end:Int,keepAudio:Boolean,alternate:Uri?,audioStart:Int,audioEnd:Int,crop:CropSpec,onProgress:(String)->Unit):File{
  val id=if(video)"videos" else "imagenes"
@@ -41,34 +85,20 @@ internal object Converter{
  var success=false
  try{
  onProgress("Leyendo archivo…");copy(c,source,input)
- val prefix=if(video)arrayOf("-ss",seconds(start),"-i",input.path,"-t",seconds(length)) else arrayOf("-i",input.path)
- val fpsList=if(video)listOf(12,10,8,5,4,3,2) else listOf(1,1,1,1,1,1,1)
- val qualities=listOf(82,68,56,45,34,25,18)
- val sizes=listOf(512,512,512,448,384,320,256)
- var ok=false
- onProgress("Convirtiendo imagen y optimizando tamaño…")
- for(i in fpsList.indices){
- image.delete()
- val sz=sizes[i]
- val scale="scale="+sz+":"+sz+":force_original_aspect_ratio=decrease:force_divisible_by=2,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
- val filter=crop.filter()+","+(if(video)"fps="+fpsList[i]+","+scale else scale)
- val opts=if(video)arrayOf("-c:v","libwebp_anim","-loop","0") else arrayOf("-c:v","libwebp","-frames:v","1")
- exec("-y",*prefix,"-map","0:v:0","-vf",filter,"-an",*opts,"-q:v",qualities[i].toString(),"-compression_level","4","-pix_fmt","yuva420p",image.path)
- if(image.length() in 1L..(if(video)490000L else 98000L) && (!video || hasAnimation(image))){ok=true;break}
- }
- require(ok){"No se pudo ajustar el sticker al límite de WhatsApp. Prueba un fragmento más corto."}
+ onProgress("Convirtiendo con WebP nativo de Android…")
+ if(video)encodeVideo(input,image,tray,start,length,crop,onProgress) else encodeImage(c,source,image,tray,crop)
  if(keepAudio || alternate!=null){
  val a=if(alternate!=null)File(work,"audio-source").also{copy(c,alternate,it)} else input
  if(alternate!=null || (video && hasAudio(a.path))){
  onProgress("Extrayendo y recortando sonido…")
  val ast=if(alternate!=null)audioStart else start
  val duration=if(alternate!=null)(audioEnd-audioStart).coerceIn(100,9950) else length.coerceAtMost(9950)
- exec("-y","-ss",seconds(ast),"-i",a.path,"-t",seconds(duration),"-map","0:a:0","-vn","-ac","1","-ar","48000","-af","loudnorm","-c:a","libopus","-b:a","32k","-map_metadata","-1","-f","ogg",sound.path)
+ val args=arrayOf("-y","-ss",seconds(ast),"-i",a.path,"-t",seconds(duration),"-map","0:a:0","-vn","-ac","1","-ar","48000","-map_metadata","-1")
+ try{exec(*args,"-c:a","libopus","-b:a","32k","-f","ogg",sound.path)}
+ catch(first:Exception){sound.delete();onProgress("Codificando sonido con el motor Opus alternativo…");exec(*args,"-c:a","opus","-strict","-2","-b:a","32k","-f","ogg",sound.path)}
  require(sound.length() in 1L..1000000L){"Audio fuera de límite."}
  }
  }
- val trayPrefix=if(video)arrayOf("-ss",seconds(start),"-i",input.path) else arrayOf("-i",input.path)
- exec("-y",*trayPrefix,"-frames:v","1","-vf",crop.filter()+",scale=96:96,format=rgba","-an",tray.path)
  require(tray.length() in 1L..50000L){"Icono inválido."}
  input.delete();File(work,"audio-source").delete()
  success=true;return image
