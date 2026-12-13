@@ -131,7 +131,7 @@ class MainActivity:Activity(){
  val shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(bgColor)}
  val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(18),dp(13),dp(18),dp(9))}
  header.addView(label("Sticker Sound Studio",22f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
- header.addView(label("0.5",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
+ header.addView(label("0.6",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
  shell.addView(header)
  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(9),dp(16),dp(24));setBackgroundColor(bgColor)}
  scroll=ScrollView(this).apply{isFillViewport=true;addView(root);isVerticalScrollBarEnabled=false}
@@ -151,7 +151,7 @@ class MainActivity:Activity(){
  sceneView=VideoView(this).apply{
  visibility=View.GONE
  setOnPreparedListener{mp->scenePlayer=mp;mp.isLooping=false;applySceneSeek()}
- setOnCompletionListener{scenePlaying=false;scenePlay.text="▶ Reproducir fragmento";handler.removeCallbacks(sceneTick)}
+ setOnCompletionListener{scenePlaying=false;scenePlay.text="▶ Reproducir";handler.removeCallbacks(sceneTick)}
  setOnErrorListener{_,_,_->stopScene(true);status.text="No se pudo reproducir el video original.";true}
  }
  add(editor,sceneView,280)
@@ -175,7 +175,7 @@ class MainActivity:Activity(){
  timeline=SceneTimeline(this);add(sceneTools,timeline,76)
  add(sceneTools,label("Arrastra los extremos para recortar; toca una escena para escucharla.",12f))
  val playback=LinearLayout(this)
- scenePlay=button("▶ Reproducir fragmento"){if(scenePlaying){pauseScene()}else{sceneDragging=false;seekScene(if(sceneAt>=endBar.progress-100)startBar.progress else sceneAt,true)}}
+ scenePlay=button("▶ Reproducir"){if(scenePlaying){pauseScene()}else{sceneDragging=false;seekScene(if(sceneAt>=endBar.progress-100)startBar.progress else sceneAt,true)}}
  weighted(playback,scenePlay,height=48)
  previewButton=button("Encuadre"){stopScene(true);loadFrame(false,sceneAt)}
  weighted(playback,previewButton,height=48,left=8);add(sceneTools,playback,48)
@@ -297,7 +297,7 @@ class MainActivity:Activity(){
  private fun pauseScene(){
  sceneRequest++;scenePlaying=false;sceneDragging=false;handler.removeCallbacks(sceneTick)
  if(scenePlayer!=null){sceneAt=sceneView.currentPosition.coerceIn(startBar.progress,endBar.progress);sceneView.pause()}
- scenePlay.text="▶ Reproducir fragmento"
+ scenePlay.text="▶ Reproducir"
  }
  private fun stopScene(showCrop:Boolean){
  if(!::sceneView.isInitialized)return
