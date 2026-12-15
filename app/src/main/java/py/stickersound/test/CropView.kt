@@ -35,20 +35,24 @@ internal class CropView(context:Context):View(context){
  override fun onDraw(c:Canvas){
   super.onDraw(c);c.drawColor(Color.rgb(10,15,32))
   val b=bitmap?:return
-  val s=min(width.toFloat()/b.width,height.toFloat()/b.height)
-  val w=b.width*s;val h=b.height*s
-  bounds.set((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)
-  p.color=Color.WHITE;c.drawBitmap(b,null,bounds,p)
-  val side=min(w,h)/spec.zoom
-  val l=bounds.left+(w-side)*spec.x;val t=bounds.top+(h-side)*spec.y
-  crop.set(l,t,l+side,t+side)
-  p.color=0x99000000.toInt()
-  c.drawRect(bounds.left,bounds.top,bounds.right,t,p);c.drawRect(bounds.left,crop.bottom,bounds.right,bounds.bottom,p)
-  c.drawRect(bounds.left,t,l,crop.bottom,p);c.drawRect(crop.right,t,bounds.right,crop.bottom,p)
-  p.style=Paint.Style.STROKE;p.strokeWidth=2f*resources.displayMetrics.density;p.color=Color.rgb(82,230,223);c.drawRect(crop,p)
-  p.strokeWidth=resources.displayMetrics.density;p.color=0x88ffffff.toInt()
-  for(i in 1..2){val n=i*side/3;c.drawLine(l+n,t,l+n,crop.bottom,p);c.drawLine(l,t+n,crop.right,t+n,p)}
-  p.style=Paint.Style.FILL
+  val side=min(b.width,b.height).toFloat()/spec.zoom
+  val left=(b.width-side)*spec.x;val top=(b.height-side)*spec.y
+  val factor=width/side
+  bounds.set(0f,0f,b.width*factor,b.height*factor)
+  crop.set(0f,0f,width.toFloat(),height.toFloat())
+  p.color=Color.WHITE;c.save();c.clipRect(crop)
+  c.translate(-left*factor,-top*factor);c.scale(factor,factor);c.drawBitmap(b,0f,0f,p)
+  c.restore()
+  val d=resources.displayMetrics.density;val w=width.toFloat();val h=height.toFloat()
+  p.strokeWidth=d;p.color=0x70d1c6ff
+  for(i in 1..2){val ox=i*w/3;val oy=i*h/3;c.drawLine(ox,0f,ox,h,p);c.drawLine(0f,oy,w,oy,p)}
+  p.strokeWidth=2.5f*d;p.color=Color.WHITE;p.strokeCap=Paint.Cap.ROUND
+  val m=3*d;val arm=18*d
+  for(sx in listOf(1,-1))for(sy in listOf(1,-1)){
+   val px=if(sx==1)m else w-m;val py=if(sy==1)m else h-m
+   c.drawLine(px,py,px+sx*arm,py,p);c.drawLine(px,py,px,py+sy*arm,p)
+  }
+  p.strokeCap=Paint.Cap.BUTT
  }
  override fun onTouchEvent(e:MotionEvent):Boolean{
   if(!enabledCrop||bitmap==null)return false
@@ -58,7 +62,7 @@ internal class CropView(context:Context):View(context){
    MotionEvent.ACTION_POINTER_DOWN->{dragging=false}
    MotionEvent.ACTION_MOVE->{if(dragging&&!scale.isInProgress&&e.pointerCount==1){
     val dx=bounds.width()-crop.width();val dy=bounds.height()-crop.height()
-    spec=spec.copy(x=if(dx>1)(spec.x+(e.x-lastX)/dx).coerceIn(0f,1f)else .5f,y=if(dy>1)(spec.y+(e.y-lastY)/dy).coerceIn(0f,1f)else .5f)
+    spec=spec.copy(x=if(dx>1)(spec.x-(e.x-lastX)/dx).coerceIn(0f,1f)else .5f,y=if(dy>1)(spec.y-(e.y-lastY)/dy).coerceIn(0f,1f)else .5f)
     lastX=e.x;lastY=e.y;changed?.invoke(spec);invalidate()
    }}
    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{dragging=false;parent.requestDisallowInterceptTouchEvent(false);if(e.actionMasked==MotionEvent.ACTION_UP)performClick()}
