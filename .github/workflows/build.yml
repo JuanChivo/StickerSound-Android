@@ -1,7 +1,7 @@
 name: Compilar Sticker Sound Studio
 on:
   push:
-    branches: [sticker-studio/0.9-prueba-apertura]
+    branches: [sticker-studio/0.10-prueba-editor]
   workflow_dispatch:
 jobs:
   build:
@@ -27,10 +27,10 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" > /tmp/studio-badging.txt
-          grep -F "package: name='py.stickersound.studio.trial09'" /tmp/studio-badging.txt
-          grep -F "application-label:'Sticker Studio · Prueba'" /tmp/studio-badging.txt
+          grep -F "package: name='py.stickersound.studio.trial10'" /tmp/studio-badging.txt
+          grep -F "application-label:'Sticker Studio · Editor 0.10'" /tmp/studio-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/studio-badging.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'py.stickersound.studio.trial09.stickercontentprovider'
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'py.stickersound.studio.trial10.stickercontentprovider'
       - name: Verify branding images packaged
         run: |
           python - <<'PY'
@@ -53,11 +53,11 @@ jobs:
           grep -F 'Lcom/arthenica/smartexception/java/Exceptions;' /tmp/studio-dex/classes.txt
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk StickerStudio-0.9-Prueba-Apertura.apk
+          cp app/build/outputs/apk/debug/app-debug.apk StickerStudio-0.10-Prueba-Editor.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: StickerStudio-0.9-Prueba-Apertura
-          path: StickerStudio-0.9-Prueba-Apertura.apk
+          name: StickerStudio-0.10-Prueba-Editor
+          path: StickerStudio-0.10-Prueba-Editor.apk
           if-no-files-found: error
 
       - name: Generate synthetic H264/AAC test video
@@ -92,6 +92,6 @@ jobs:
           script: |
             gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -W -n py.stickersound.studio.trial09/py.stickersound.test.SplashActivity
+            adb shell am start -W -n py.stickersound.studio.trial10/py.stickersound.test.SplashActivity
             sleep 5
-            adb shell dumpsys activity activities | grep -E 'ResumedActivity.*py.stickersound.studio.trial09/py.stickersound.test.MainActivity'
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity.*py.stickersound.studio.trial10/py.stickersound.test.MainActivity'
