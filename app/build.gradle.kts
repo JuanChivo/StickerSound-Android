@@ -3,7 +3,7 @@ android {
  namespace = "py.stickersound.test"
  compileSdk = 35
  defaultConfig { ndk { abiFilters += listOf(providers.gradleProperty("studioAbi").orElse("arm64-v8a").get()) } }
- defaultConfig { applicationId = "py.stickersound.studio.trial08"; minSdk = 28; targetSdk = 34; versionCode = 8; versionName = "0.8-prueba-fluidez"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+ defaultConfig { applicationId = "py.stickersound.studio.trial09"; minSdk = 28; targetSdk = 34; versionCode = 9; versionName = "0.9-prueba-apertura"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
  buildFeatures { buildConfig = true }
  androidResources { noCompress += listOf("webp", "opus", "png") }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
