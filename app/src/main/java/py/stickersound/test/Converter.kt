@@ -2,6 +2,11 @@ package py.stickersound.test
 import android.content.Context
 import android.net.Uri
 import android.media.MediaMetadataRetriever
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import kotlin.math.ceil
@@ -19,6 +24,14 @@ internal object Converter{
  private fun copy(c:Context,uri:Uri,f:File){
  c.contentResolver.openInputStream(uri)?.use{input->f.outputStream().use{input.copyTo(it)}}?:error("No se pudo abrir el archivo")
  }
+ private fun openSeekable(c:Context,uri:Uri):ParcelFileDescriptor?{
+  val d=try{c.contentResolver.openFileDescriptor(uri,"r")}catch(_:Exception){null} ?: return null
+  return try{Os.lseek(d.fileDescriptor,0L,OsConstants.SEEK_SET);d}catch(_:Exception){d.close();null}
+ }
+ private fun sourceHasAudio(c:Context,u:Uri):Boolean{
+  val r=MediaMetadataRetriever()
+  return try{r.setDataSource(c,u);r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes"}catch(_:Exception){false}finally{r.release()}
+ }
  private fun hasAudio(path:String):Boolean{
  val m=MediaMetadataRetriever()
  return try{m.setDataSource(path);m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes"}catch(e:Exception){false}finally{m.release()}
@@ -34,10 +47,10 @@ internal object Converter{
  val src=r.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,1024,1024)?:r.getFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST)?:error("No se encontró un fotograma")
  try{return NativeWebp.crop(src,crop,512)}finally{src.recycle()}
  }
- private fun encodeVideo(input:File,image:File,tray:File,start:Int,length:Int,crop:CropSpec,onProgress:(String)->Unit){
+ private fun encodeVideo(input:String,image:File,tray:File,start:Int,length:Int,crop:CropSpec,onProgress:(String)->Unit){
  val r=MediaMetadataRetriever()
  try{
- r.setDataSource(input.path)
+ r.setDataSource(input)
  val first=frame(r,start,crop)
  try{val icon=Bitmap.createScaledBitmap(first,96,96,true);try{NativeWebp.savePng(icon,tray)}finally{icon.recycle()}}finally{first.recycle()}
  // Prefer lowering spatial detail over sacrificing motion; never silently fall below 10 fps.
@@ -77,33 +90,52 @@ internal object Converter{
  error("No se pudo reducir el peso de la imagen.")
  }finally{b.recycle()}
  }
- fun render(c:Context,source:Uri,video:Boolean,start:Int,end:Int,keepAudio:Boolean,alternate:Uri?,audioStart:Int,audioEnd:Int,crop:CropSpec,onProgress:(String)->Unit):File{
+ fun render(c:Context,source:Uri,video:Boolean,start:Int,end:Int,keepAudio:Boolean,alternate:Uri?,audioStart:Int,audioEnd:Int,crop:CropSpec,allowFast:Boolean=true,onProgress:(String)->Unit):File{
  val id=if(video)"videos" else "imagenes"
  val token=java.util.UUID.randomUUID().toString().replace("-","")
  val work=File(c.cacheDir,"edit-"+token).apply{mkdirs()}
  val input=File(work,"source");val image=File(work,"sticker.webp");val sound=File(work,"sound.opus");val tray=File(work,"tray.png")
  val length=(end-start).coerceIn(250,10000)
  var success=false
+ val begin=SystemClock.elapsedRealtime()
+ var descriptor:ParcelFileDescriptor?=null
+ var fast=false
  try{
- onProgress("Leyendo archivo…");copy(c,source,input)
- onProgress("Convirtiendo con WebP nativo de Android…")
- if(video)encodeVideo(input,image,tray,start,length,crop,onProgress) else encodeImage(c,source,image,tray,crop)
+ onProgress("Leyendo archivo…")
+ val sourcePath=if(video){
+  descriptor=if(allowFast)openSeekable(c,source) else null
+  descriptor?.let{"/proc/self/fd/"+it.fd} ?: input.also{copy(c,source,it)}.path
+ } else ""
+ val ready=SystemClock.elapsedRealtime()
+ onProgress("Preparando sticker…")
+ if(video&&allowFast){
+  fast=try{FastVideoFrames.encode(sourcePath,image,tray,start,length,crop);true}
+  catch(e:Exception){
+   Log.w("StickerRender","Optimized decoder unavailable; using compatible fallback: "+e.javaClass.simpleName)
+   if(!input.isFile)copy(c,source,input)
+   encodeVideo(input.path,image,tray,start,length,crop,onProgress);false
+  }
+ }else if(video)encodeVideo(sourcePath,image,tray,start,length,crop,onProgress) else encodeImage(c,source,image,tray,crop)
+ val visual=SystemClock.elapsedRealtime()
  if(keepAudio || alternate!=null){
- val a=if(alternate!=null)File(work,"audio-source").also{copy(c,alternate,it)} else input
- if(alternate!=null || (video && hasAudio(a.path))){
+ val a=if(alternate!=null)File(work,"audio-source").also{copy(c,alternate,it)}.path else if(input.isFile)input.path else sourcePath
+ if(alternate!=null || (video && (if(input.isFile)hasAudio(a) else sourceHasAudio(c,source)))){
  onProgress("Extrayendo y recortando sonido…")
  val ast=if(alternate!=null)audioStart else start
  val duration=if(alternate!=null)(audioEnd-audioStart).coerceIn(100,9950) else length.coerceAtMost(9950)
- val args=arrayOf("-y","-ss",seconds(ast),"-i",a.path,"-t",seconds(duration),"-map","0:a:0","-vn","-ac","1","-ar","48000","-map_metadata","-1")
+ val args=arrayOf("-y","-ss",seconds(ast),"-i",a,"-t",seconds(duration),"-map","0:a:0","-vn","-ac","1","-ar","48000","-map_metadata","-1")
  try{exec(*args,"-c:a","libopus","-b:a","32k","-f","ogg",sound.path)}
  catch(first:Exception){sound.delete();onProgress("Codificando sonido con el motor Opus alternativo…");exec(*args,"-c:a","opus","-strict","-2","-b:a","32k","-f","ogg",sound.path)}
- require(sound.length() in 1L..1000000L){"Audio fuera de límite."}
+ require(sound.length() in 1L..256000L){"Audio fuera de límite."}
  }
  }
  require(tray.length() in 1L..50000L){"Icono inválido."}
+ onProgress(if(fast)"Ruta rápida completada" else "Ruta compatible completada")
  input.delete();File(work,"audio-source").delete()
+ val done=SystemClock.elapsedRealtime()
+ Log.i("StickerRender","fast=$fast inputMs="+(ready-begin)+" visualMs="+(visual-ready)+" audioMs="+(done-visual)+" totalMs="+(done-begin))
  success=true;return image
- }finally{if(!success)work.deleteRecursively()}
+ }finally{descriptor?.close();if(!success)work.deleteRecursively()}
  }
  fun saveDraft(c:Context,image:File,video:Boolean):File{
  val id=if(video)"videos" else "imagenes"

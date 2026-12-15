@@ -1,0 +1,75 @@
+package py.stickersound.test
+
+import android.graphics.Bitmap
+import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.util.Locale
+import kotlin.math.ceil
+
+/** Decode the selected interval once, at the animation's cadence, not once per frame or retry. */
+internal object FastVideoFrames {
+ private const val limit=490000
+ private const val fps=15
+ private data class Attempt(val fps:Int,val quality:Int,val detail:Int)
+ private fun seconds(ms:Int)=String.format(Locale.US,"%.3f",ms/1000.0)
+
+ fun encode(input:String,image:File,tray:File,start:Int,length:Int,crop:CropSpec) {
+  val samples=ceil(length*fps/1000.0).toInt().coerceAtLeast(2)
+  // Bounded scratch storage: even a full ten-second trim takes <69 MiB; unrelated minutes are never decoded.
+  val side=if(samples<=48)512 else if(samples<=82)448 else 336
+  val raw=File(image.parentFile,"crop.rgba")
+  val frameBytes=side*side*4
+  val filters=crop.filter()+",setpts=PTS-STARTPTS,scale="+side+":"+side+
+   ",tpad=stop_mode=clone:stop_duration=0.20,fps="+(samples*1000)+"/"+length+":round=near,format=rgba"
+  try {
+   val s=FFmpegKit.executeWithArguments(arrayOf("-y","-v","error","-filter_threads","2","-threads","2",
+    "-ss",seconds(start),"-t",seconds(length),"-i",input,"-map","0:v:0","-an","-sn","-dn",
+    "-vf",filters,"-frames:v",samples.toString(),"-threads","1","-f","rawvideo",raw.path))
+   check(ReturnCode.isSuccess(s.returnCode)){"No se pudo decodificar el fragmento"}
+   check(raw.length()==frameBytes.toLong()*samples){"El fragmento no tiene todos sus fotogramas"}
+   val buf=ByteArray(frameBytes)
+   val pixels=ByteBuffer.wrap(buf)
+   val b=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888)
+   try{
+    RandomAccessFile(raw,"r").use{data->
+     fun frame(i:Int){
+      data.seek(i.toLong()*frameBytes);data.readFully(buf);pixels.rewind();b.copyPixelsFromBuffer(pixels)
+     }
+     frame(0)
+     val icon=Bitmap.createScaledBitmap(b,96,96,true)
+     try{NativeWebp.savePng(icon,tray)}finally{icon.recycle()}
+     val attempts=listOf(
+      Attempt(15,58,side),Attempt(15,42,320),Attempt(15,30,224),Attempt(15,22,160),
+      Attempt(12,20,144),Attempt(10,18,112),Attempt(10,10,80)
+     )
+     for(a in attempts){
+      val count=ceil(length*a.fps/1000.0).toInt().coerceAtLeast(2)
+      val frames=ArrayList<ByteArray>(count)
+      val times=ArrayList<Int>(count)
+      var size=44
+      for(i in 0 until count){
+       frame((i*samples/count).coerceAtMost(samples-1))
+       val small=if(a.detail<side)Bitmap.createScaledBitmap(b,a.detail,a.detail,true) else b
+       val full=if(small.width==512)small else Bitmap.createScaledBitmap(small,512,512,true)
+       val out=try{NativeWebp.encode(full,a.quality)}finally{
+        if(full!==small)full.recycle();if(small!==b)small.recycle()
+       }
+       size+=out.size+28
+       if(size>limit)break
+       frames.add(out)
+       times.add((i+1)*length/count-i*length/count)
+      }
+      if(frames.size==count){
+       val output=NativeWebp.animation(frames,times)
+       if(output.size<=limit){image.writeBytes(output);return}
+      }
+     }
+     error("No se pudo mantener la animación dentro del límite")
+    }
+   }finally{b.recycle()}
+  }finally{raw.delete()}
+ }
+}

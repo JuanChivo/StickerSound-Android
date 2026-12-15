@@ -3,6 +3,7 @@ import android.content.Context
 import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.max
@@ -14,6 +15,11 @@ internal class SceneTimeline(c:Context):View(c){
  private var end=1
  private var pos=0
  private var drag=0
+ private var downX=0f
+ private var anchorStart=0
+ private var anchorLength=0
+ private var sliding=false
+ private val slop=ViewConfiguration.get(c).scaledTouchSlop
  private var frames:List<Bitmap?> = emptyList()
  var changed:((Int,Int,Int,Boolean)->Unit)?=null
  fun configure(duration:Int,a:Int,b:Int){total=duration.coerceAtLeast(1);start=a;end=b;pos=a;frames=emptyList();invalidate()}
@@ -46,7 +52,18 @@ internal class SceneTimeline(c:Context):View(c){
  override fun onTouchEvent(e:MotionEvent):Boolean{
  if(!isEnabled)return false
  when(e.actionMasked){
- MotionEvent.ACTION_DOWN->{parent.requestDisallowInterceptTouchEvent(true);val da=abs(e.x-x(start));val dz=abs(e.x-x(end));drag=if(min(da,dz)<20*d){if(da<=dz)1 else 2}else 3}
+ MotionEvent.ACTION_DOWN->{
+  parent?.requestDisallowInterceptTouchEvent(true)
+  val a=x(start);val z=x(end)
+  val edge=min(15*d,(z-a)/3).coerceAtLeast(4*d)
+  val da=abs(e.x-a);val dz=abs(e.x-z)
+  downX=e.x;anchorStart=start;anchorLength=end-start;sliding=false
+  drag=when{
+   min(da,dz)<=edge->if(da<=dz)1 else 2
+   e.x<a||e.x>z->4
+   else->3
+  }
+ }
  MotionEvent.ACTION_MOVE->{}
  MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{}
  else->return true
@@ -56,10 +73,22 @@ internal class SceneTimeline(c:Context):View(c){
  when(drag){
  1->{start=m.coerceIn(max(0,end-10000),end-shortest);pos=start}
  2->{end=m.coerceIn(start+shortest,min(total,start+10000));pos=max(start,end-850)}
- 3->{pos=m.coerceIn(start,end)}
+ 3->{
+  sliding=sliding||abs(e.x-downX)>slop
+  if(sliding){
+   start=(anchorStart+m-time(downX)).coerceIn(0,total-anchorLength)
+   end=start+anchorLength
+  }
+  pos=m.coerceIn(start,end)
+ }
+ 4->{
+  start=(m-anchorLength/2).coerceIn(0,total-anchorLength)
+  end=start+anchorLength
+  pos=m.coerceIn(start,end)
+ }
  }
  changed?.invoke(start,end,pos,finished);invalidate()
- if(finished){drag=0;parent.requestDisallowInterceptTouchEvent(false);performClick()}
+ if(finished){drag=0;parent?.requestDisallowInterceptTouchEvent(false);performClick()}
  return true
  }
  override fun performClick():Boolean{super.performClick();return true}

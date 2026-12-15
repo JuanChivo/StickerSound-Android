@@ -78,7 +78,7 @@ class MainActivity:Activity(){
  private lateinit var zoomLabel:TextView
  private lateinit var resetCrop:Button
  private var frameReady=false
- private var frameTicket=0
+ @Volatile private var frameTicket=0
 
  private lateinit var keep:Switch
  private lateinit var generate:Button
@@ -98,6 +98,7 @@ class MainActivity:Activity(){
  private val handler=Handler(Looper.getMainLooper())
  private val worker=Executors.newSingleThreadExecutor()
  private val thumbnails=Executors.newSingleThreadExecutor()
+ private val frameWorker=Executors.newSingleThreadExecutor()
  private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
  private fun label(t:String,s:Float=14f,c:Int=muted,bold:Boolean=false)=TextView(this).apply{text=t;textSize=s;setTextColor(c);if(bold)setTypeface(null,Typeface.BOLD)}
  private fun shape(color:Int,r:Int=16)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
@@ -153,7 +154,7 @@ class MainActivity:Activity(){
  val header=mainHeader
  header.addView(ImageView(this).apply{setImageResource(R.drawable.studio_icon);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Logo Sticker Sound Studio"},LinearLayout.LayoutParams(dp(34),dp(34)).apply{rightMargin=dp(8)})
  header.addView(label("Sticker Sound Studio",18f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
- header.addView(label("0.11",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
+ header.addView(label("0.12",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
  shell.addView(header)
  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(9),dp(20),dp(10));setBackgroundColor(bgColor)}
  scroll=ScrollView(this).apply{isFillViewport=true;addView(root);isVerticalScrollBarEnabled=false}
@@ -227,14 +228,14 @@ class MainActivity:Activity(){
  cutRow.addView(label("Recorte",14f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
  trimLabel=label("Duración: 0,0 s",11f,muted,true);cutRow.addView(trimLabel)
  add(sceneTools,cutRow,22,0)
- timeline=SceneTimeline(this);add(sceneTools,timeline,50,0)
+ timeline=SceneTimeline(this).apply{contentDescription="Línea de tiempo. Tocá para mover el recorte o arrastrá sus bordes."};add(sceneTools,timeline,50,0)
  add(editor,sceneTools,margin=7)
  previewButton=button("Recortar"){stopScene(true);loadFrame(false,sceneAt)}
- timeline.changed={a,z,at,_->
+ timeline.changed={a,z,at,finished->
   updating=true;startBar.progress=a;endBar.progress=z;updating=false
   if(scenePlaying||sceneView.alpha>0f)stopScene(true)
   sceneAt=at;updateTimes(at)
-  handler.removeCallbacks(scrubFrame);handler.postDelayed(scrubFrame,85)
+  handler.removeCallbacks(scrubFrame);handler.postDelayed(scrubFrame,if(finished)0 else 160)
  }
  val soundDetails=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE}
  soundOptions=soundDetails
@@ -336,7 +337,8 @@ class MainActivity:Activity(){
  val u=source?:return
  val ticket=++frameTicket;val v=video;val ms=at.coerceIn(0,(duration-1).coerceAtLeast(0))
  frameReady=false;refresh();
- worker.execute{
+ frameWorker.execute{
+ if(ticket!=frameTicket)return@execute
  try{
  val bitmap=if(v){
  val r=MediaMetadataRetriever()
@@ -517,5 +519,5 @@ class MainActivity:Activity(){
  }.show()}
  @Deprecated("Back navigation") override fun onBackPressed(){if(busy)return;if(draft!=null){closeDraft();refresh()}else if(activePage!=0)go(0)else super.onBackPressed()}
  override fun onPause(){super.onPause();stopPreview();(draftView.drawable as? AnimatedImageDrawable)?.stop();stopScene(draft==null)}
- override fun onDestroy(){closeDraft();stopPreview();stopScene(true);worker.shutdown();thumbnails.shutdown();super.onDestroy()}
+ override fun onDestroy(){closeDraft();stopPreview();stopScene(true);worker.shutdown();thumbnails.shutdown();frameWorker.shutdown();super.onDestroy()}
 }
