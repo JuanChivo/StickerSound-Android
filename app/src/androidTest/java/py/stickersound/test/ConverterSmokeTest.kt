@@ -26,6 +26,26 @@ class ConverterSmokeTest{
  assertTrue("WebP must be animated",drawable is AnimatedImageDrawable)
  assertEquals(512,drawable.intrinsicWidth)
  assertEquals(512,drawable.intrinsicHeight)
+ val webp = out.readBytes()
+ fun le(p:Int,n:Int):Int = (0 until n).fold(0){v,i -> v or ((webp[p+i].toInt() and 255) shl (8*i))}
+ var at=12
+ var frameCount=0
+ var elapsed=0
+ while(at+8<=webp.size){
+  val size=le(at+4,4)
+  assertTrue(size>=0 && size<=webp.size-at-8)
+  if(String(webp,at,4,Charsets.US_ASCII)=="ANMF"){
+   assertTrue(size>=16)
+   val ms=le(at+20,3)
+   assertTrue("Frames must last 8–100 ms",ms in 8..100)
+   elapsed+=ms
+   frameCount++
+  }
+  at+=8+size+(size and 1)
+ }
+ assertEquals(webp.size,at)
+ assertEquals("Play at the speed of the selected segment",1800,elapsed)
+ assertTrue("Keep at least 10 fps",frameCount>=18)
  val audio=File(out.parentFile,"sound.opus")
  assertTrue("Audio absent",audio.length() in 1L..1000000L)
  val bytes=audio.readBytes()
