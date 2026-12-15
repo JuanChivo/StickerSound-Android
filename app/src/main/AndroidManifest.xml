@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <queries><package android:name="com.whatsapp"/><package android:name="com.whatsapp.w4b"/></queries>
- <application android:label="Sticker Sound Studio" android:icon="@drawable/studio_icon" android:roundIcon="@drawable/studio_icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+ <application android:label="Sticker Studio · Prueba" android:icon="@drawable/studio_icon" android:roundIcon="@drawable/studio_icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
  <activity android:name=".MainActivity" android:exported="false"/>
  <activity android:name=".SplashActivity" android:exported="true" android:screenOrientation="portrait" android:theme="@style/StudioLaunchTheme"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
- <provider android:name=".StickerProvider" android:authorities="py.stickersound.studio.stickercontentprovider" android:exported="true" android:enabled="true" android:readPermission="com.whatsapp.sticker.READ"/>
+ <provider android:name=".StickerProvider" android:authorities="${applicationId}.stickercontentprovider" android:exported="true" android:enabled="true" android:readPermission="com.whatsapp.sticker.READ"/>
  </application>
 </manifest>
