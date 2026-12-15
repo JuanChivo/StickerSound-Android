@@ -1,7 +1,7 @@
 name: Compilar Sticker Sound Studio
 on:
   push:
-    branches: [main]
+    branches: [sticker-studio/0.7-prueba-separada]
   workflow_dispatch:
 jobs:
   build:
@@ -22,6 +22,15 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug --no-daemon
+      - name: Verify independent package and provider
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging "$APK" > /tmp/studio-badging.txt
+          grep -F "package: name='py.stickersound.studio.trial'" /tmp/studio-badging.txt
+          grep -F "application-label:'Sticker Studio · Prueba'" /tmp/studio-badging.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/studio-badging.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'py.stickersound.studio.trial.stickercontentprovider'
       - name: Verify branding images packaged
         run: |
           python - <<'PY'
@@ -42,11 +51,11 @@ jobs:
           grep -F 'Lcom/arthenica/smartexception/java/Exceptions;' /tmp/studio-dex/classes.txt
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk StickerSoundStudio-0.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk StickerStudio-0.7-Prueba.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: StickerSoundStudio-0.7-TEST-APK
-          path: StickerSoundStudio-0.7.apk
+          name: StickerStudio-0.7-Prueba
+          path: StickerStudio-0.7-Prueba.apk
           if-no-files-found: error
 
       - name: Generate synthetic H264/AAC test video
@@ -64,7 +73,14 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
+          disk-size: 2048M
+          emulator-boot-timeout: 420
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -accel off
-          script: gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: |
+            gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n py.stickersound.studio.trial/py.stickersound.test.SplashActivity
+            sleep 5
+            adb shell dumpsys activity activities | grep -E 'ResumedActivity.*py.stickersound.studio.trial/py.stickersound.test.MainActivity'
