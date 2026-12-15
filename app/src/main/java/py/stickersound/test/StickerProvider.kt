@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileNotFoundException
-internal const val AUTHORITY = "py.stickersound.studio.stickercontentprovider"
+internal val AUTHORITY = BuildConfig.APPLICATION_ID + ".stickercontentprovider"
 internal val PACKS = listOf("videos","imagenes")
 internal fun packName(id:String) = if(id=="videos") "Studio · Animados" else "Studio · Imágenes"
 internal fun packDir(c:Context,id:String)=File(c.filesDir,"packs/"+id).apply{mkdirs()}
