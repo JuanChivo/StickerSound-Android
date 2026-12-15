@@ -405,6 +405,7 @@ class MainActivity:Activity(){
   val mp=MediaPlayer();scenePlayer=mp
   try{
    mp.setDataSource(this,u);mp.setSurface(s);mp.isLooping=false
+   mp.setOnInfoListener{p,what,_->if(p===scenePlayer&&scenePlaying&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){sceneView.alpha=1f;cropView.setEditable(false)};false}
    mp.setOnVideoSizeChangedListener{p,_,_->if(p===scenePlayer)updateSceneTransform()}
    mp.setOnPreparedListener{p->if(p===scenePlayer){prepared=true;updateSceneTransform();setSceneVolume();if(sceneAt==0){beginScene(p)}else applySceneSeek()}}
    mp.setOnSeekCompleteListener{p->if(p===scenePlayer){

@@ -60,7 +60,10 @@ class EditorPlaybackTest {
    try{File(c.filesDir,name).outputStream().use{bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}}finally{bitmap.recycle()}
   }
   try{
-   onUi{a.onActivityResult(101,Activity.RESULT_OK,Intent().setData(Uri.fromFile(clip)))}
+   onUi{
+    MainActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java).apply{isAccessible=true}
+     .invoke(a,101,Activity.RESULT_OK,Intent().setData(Uri.fromFile(clip)))
+   }
    expect("el clip no abrió en el editor"){field("frameReady")==true}
    val play=onUi{field("scenePlay") as Button}
    val visor=onUi{field("visor") as View}
