@@ -90,11 +90,16 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: |
-            gradle :app:connectedDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
+            set -euo pipefail
+            gradle :app:assembleDebug :app:assembleDebugAndroidTest -PstudioAbi=x86_64 --no-daemon
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r py.stickersound.studio.trial11.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/sticker-tests.txt
+            grep -F 'OK (2 tests)' /tmp/sticker-tests.txt
             mkdir -p editor-proof
             adb exec-out run-as py.stickersound.studio.trial11 cat files/editor-recortar.png > editor-proof/editor-recortar.png
             adb exec-out run-as py.stickersound.studio.trial11 cat files/editor-reproducir.png > editor-proof/editor-reproducir.png
-            test -s editor-proof/editor-recortar.png && test -s editor-proof/editor-reproducir.png
+            python -c 'from pathlib import Path; files=list(Path("editor-proof").glob("*.png")); assert len(files)==2 and all(x.read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a")) for x in files)'
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -W -n py.stickersound.studio.trial11/py.stickersound.test.SplashActivity
             sleep 5
