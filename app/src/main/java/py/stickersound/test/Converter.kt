@@ -40,7 +40,8 @@ internal object Converter{
  r.setDataSource(input.path)
  val first=frame(r,start,crop)
  try{val icon=Bitmap.createScaledBitmap(first,96,96,true);try{NativeWebp.savePng(icon,tray)}finally{icon.recycle()}}finally{first.recycle()}
- val attempts=listOf(Attempt(10,70,512),Attempt(8,55,512),Attempt(6,45,384),Attempt(5,33,320),Attempt(4,23,256),Attempt(3,16,192),Attempt(2,10,128))
+ // Prefer lowering spatial detail over sacrificing motion; never silently fall below 10 fps.
+ val attempts=listOf(Attempt(15,64,512),Attempt(15,46,384),Attempt(15,32,256),Attempt(12,28,224),Attempt(10,20,160),Attempt(10,12,112),Attempt(10,8,80))
  for((attemptIndex,a) in attempts.withIndex()){
  val count=ceil(length*a.fps/1000.0).toInt().coerceAtLeast(2)
  val frames=ArrayList<ByteArray>();val durations=ArrayList<Int>();var bytes=0
@@ -58,7 +59,7 @@ internal object Converter{
  if(output.size<=490000){image.writeBytes(output);return}
  }
  }
- error("El video no cabe en el límite de WhatsApp. Prueba un fragmento más corto.")
+ error("No se pudo mantener una animación fluida dentro del límite de WhatsApp. Elegí un recorte más corto.")
  }finally{r.release()}
  }
  private fun encodeImage(c:Context,source:Uri,image:File,tray:File,crop:CropSpec){
