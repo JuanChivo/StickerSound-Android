@@ -173,7 +173,7 @@ class MainActivity:Activity(){
  pickImage=button("Elegir imagen"){pick("image/*",102)}.apply{visibility=View.GONE}
  sourceLabel=label("",12f)
  visor=object:FrameLayout(this){
-  override fun onMeasure(w:Int,h:Int){val width=View.MeasureSpec.getSize(w);val safe=(resources.displayMetrics.heightPixels/resources.displayMetrics.density).toInt();val side=minOf(width,dp((safe-300).coerceAtLeast(225)));super.onMeasure(View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY))}
+  override fun onMeasure(w:Int,h:Int){val width=View.MeasureSpec.getSize(w);val safe=(resources.displayMetrics.heightPixels/resources.displayMetrics.density).toInt();val side=minOf(width,dp((safe-382).coerceAtLeast(225)));super.onMeasure(View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY))}
  }.apply{background=shape(Color.rgb(8,12,19),21);clipToOutline=true}
  cropView=CropView(this)
  sceneView=TextureView(this).apply{
@@ -351,7 +351,7 @@ class MainActivity:Activity(){
  private fun loadThumbnails(u:Uri,d:Int){
  thumbnails.execute{
  val r=MediaMetadataRetriever()
- try{r.setDataSource(this,u);val frames=(0 until 8).map{i->try{r.getScaledFrameAtTime((d.toLong()*i/8)*1000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,160,120)}catch(_:Exception){null}}
+ try{r.setDataSource(this,u);val frames=(0 until 8).map{i->try{r.getScaledFrameAtTime((d.toLong()*i/8)*1000,MediaMetadataRetriever.OPTION_CLOSEST,160,120)?:r.getScaledFrameAtTime((d.toLong()*i/8)*1000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,160,120)}catch(_:Exception){null}}
  runOnUiThread{if(!isDestroyed&&source==u)timeline.setFrames(frames)}
  }catch(_:Exception){}finally{r.release()}
  }

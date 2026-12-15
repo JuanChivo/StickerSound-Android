@@ -28,6 +28,7 @@ internal class SceneTimeline(c:Context):View(c){
  super.onDraw(c)
  val l=left();val r=right();val t=6*d;val b=height-9*d
  p.color=Color.rgb(14,19,39);c.drawRoundRect(l,t,r,b,8*d,8*d,p)
+ for(i in 0 until 8){val tile=(r-l)/8;p.color=if(i%2==0)Color.rgb(51,65,94) else Color.rgb(60,76,109);c.drawRoundRect(l+tile*i,t,l+tile*(i+1)-2*d,b,4*d,4*d,p)}
  val n=frames.size
  frames.forEachIndexed{i,img->if(img!=null){
  val dest=RectF(l+(r-l)*i/n,t,l+(r-l)*(i+1)/n,b)

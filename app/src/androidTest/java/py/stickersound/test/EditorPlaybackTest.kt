@@ -71,7 +71,15 @@ class EditorPlaybackTest {
    val action=onUi{field("generate") as View}
    val baseline=onUi{listOf(bounds(visor),bounds(timeline),bounds(action))}
    assertEquals(baseline[0].width(),baseline[0].height())
+   inst.waitForIdleSync()
+   SystemClock.sleep(800)
    capture("editor-recortar.png")
+   val shown=android.graphics.BitmapFactory.decodeFile(File(c.filesDir,"editor-recortar.png").path)
+   try{
+    val r=baseline[0];val colors=mutableSetOf<Int>()
+    for(i in 2..8) for(j in 3..8)colors.add(shown.getPixel(r.left+r.width()*i/10,r.top+r.height()*j/10))
+    assertTrue("El encuadre inicial está vacío",colors.size>=8)
+   }finally{shown.recycle()}
    tap(play)
    expect("el video no avanza tras tocar Reproducir"){
     val mp=field("scenePlayer") as? MediaPlayer
