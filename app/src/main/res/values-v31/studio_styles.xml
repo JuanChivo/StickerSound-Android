@@ -1,0 +1,10 @@
+<resources>
+ <style name="StudioLaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
+  <item name="android:windowBackground">#125EE9</item>
+  <item name="android:windowFullscreen">true</item>
+  <item name="android:colorAccent">#56EBE0</item>
+  <item name="android:navigationBarColor">#332EA7</item>
+  <item name="android:windowSplashScreenBackground">#125EE9</item>
+  <item name="android:windowSplashScreenAnimatedIcon">@drawable/studio_splash_mark</item>
+ </style>
+</resources>
