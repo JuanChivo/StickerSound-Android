@@ -1,7 +1,7 @@
 name: Compilar Sticker Sound Studio
 on:
   push:
-    branches: [sticker-studio/0.12-prueba-rapidez]
+    branches: [sticker-studio/0.13-estabilizacion]
   workflow_dispatch:
 jobs:
   build:
@@ -28,7 +28,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           "$AAPT" dump badging "$APK" > /tmp/studio-badging.txt
           grep -F "package: name='py.stickersound.studio.trial12'" /tmp/studio-badging.txt
-          grep -F "application-label:'Sticker Studio · Prueba 0.12'" /tmp/studio-badging.txt
+          grep -F "application-label:'Sticker Studio · Prueba 0.13'" /tmp/studio-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/studio-badging.txt
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'py.stickersound.studio.trial12.stickercontentprovider'
       - name: Verify branding images packaged
@@ -52,14 +52,8 @@ jobs:
           done
           grep -F 'Lcom/arthenica/smartexception/java/Exceptions;' /tmp/studio-dex/classes.txt
       - run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk StickerStudio-0.12-Prueba-Rapidez.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: StickerStudio-0.12-Prueba-Rapidez
-          path: StickerStudio-0.12-Prueba-Rapidez.apk
-          if-no-files-found: error
-
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk StickerStudio-0.13-Actualizacion.apk
       - name: Generate synthetic H264/AAC test video
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
@@ -96,7 +90,7 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -r py.stickersound.studio.trial12.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/sticker-tests.txt
-            grep -F 'OK (4 tests)' /tmp/sticker-tests.txt
+            grep -F 'OK (8 tests)' /tmp/sticker-tests.txt
             adb logcat -d -s StickerBenchmark:I StickerRender:I | tee /tmp/sticker-benchmark.txt
             grep -F 'optimizedMs=' /tmp/sticker-benchmark.txt
             mkdir -p editor-proof
@@ -109,6 +103,28 @@ jobs:
             adb shell dumpsys activity activities | grep -E 'ResumedActivity.*py.stickersound.studio.trial12/py.stickersound.test.MainActivity'
       - uses: actions/upload-artifact@v4
         with:
-          name: Capturas-reales-editor-0.12
+          name: Capturas-reales-editor-0.13
           path: editor-proof/*.png
+          if-no-files-found: error
+      - name: Build independent ARM64 APK for safe side-by-side testing
+        run: |
+          gradle :app:assembleDebug -PstudioAppId=py.stickersound.studio.trial13 '-PstudioLabel=Sticker Studio · Prueba 0.13 independiente' --no-daemon
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging "$APK" > /tmp/studio-independent.txt
+          grep -F "package: name='py.stickersound.studio.trial13'" /tmp/studio-independent.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/studio-independent.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -F 'py.stickersound.studio.trial13.stickercontentprovider'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" StickerStudio-0.13-Independiente.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickerStudio-0.13-Actualizacion
+          path: StickerStudio-0.13-Actualizacion.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickerStudio-0.13-Independiente
+          path: StickerStudio-0.13-Independiente.apk
           if-no-files-found: error

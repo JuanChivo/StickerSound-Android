@@ -22,8 +22,8 @@ internal class SceneTimeline(c:Context):View(c){
  private val slop=ViewConfiguration.get(c).scaledTouchSlop
  private var frames:List<Bitmap?> = emptyList()
  var changed:((Int,Int,Int,Boolean)->Unit)?=null
- fun configure(duration:Int,a:Int,b:Int){total=duration.coerceAtLeast(1);start=a;end=b;pos=a;frames=emptyList();invalidate()}
- fun setFrames(f:List<Bitmap?>){frames=f;invalidate()}
+ fun configure(duration:Int,a:Int,b:Int){total=duration.coerceAtLeast(1);start=a;end=b;pos=a;frames.forEach{it?.recycle()};frames=emptyList();invalidate()}
+ fun setFrames(f:List<Bitmap?>){frames.forEach{if(it!=null&&f.none{b->b===it})it.recycle()};frames=f;invalidate()}
  fun position(ms:Int){if(drag==0){pos=ms.coerceIn(0,total);invalidate()}}
  fun selected(a:Int,b:Int){start=a;end=b;pos=pos.coerceIn(a,b);invalidate()}
  private fun left()=2*d

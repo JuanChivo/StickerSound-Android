@@ -54,7 +54,7 @@ class SpeedAndTrimTest {
   fun run(fast:Boolean):Long {
    val begin=SystemClock.elapsedRealtime()
    var optimized=false
-   val out=Converter.render(c,Uri.fromFile(input),true,43000,45400,true,null,0,0,CropSpec(1.12f,.35f,.5f),fast){
+   val out=Converter.render(c,Uri.fromFile(input),true,43000,45400,true,null,0,0,CropSpec(1.12f,.35f,.5f),fast,RenderControl(if(fast)RenderControl.MAX_MS else 180_000L)){
     if(it=="Ruta rápida completada")optimized=true
    }
    val ms=SystemClock.elapsedRealtime()-begin

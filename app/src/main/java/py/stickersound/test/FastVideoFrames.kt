@@ -1,8 +1,6 @@
 package py.stickersound.test
 
 import android.graphics.Bitmap
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -16,19 +14,19 @@ internal object FastVideoFrames {
  private data class Attempt(val fps:Int,val quality:Int,val detail:Int)
  private fun seconds(ms:Int)=String.format(Locale.US,"%.3f",ms/1000.0)
 
- fun encode(input:String,image:File,tray:File,start:Int,length:Int,crop:CropSpec) {
+ fun encode(input:String,image:File,tray:File,start:Int,length:Int,crop:CropSpec,control:RenderControl) {
   val samples=ceil(length*fps/1000.0).toInt().coerceAtLeast(2)
   // Bounded scratch storage: even a full ten-second trim takes <69 MiB; unrelated minutes are never decoded.
   val side=if(samples<=48)512 else if(samples<=82)448 else 336
   val raw=File(image.parentFile,"crop.rgba")
   val frameBytes=side*side*4
+  require(raw.parentFile!!.usableSpace >= frameBytes.toLong()*samples+8L*1024*1024){"Espacio insuficiente para preparar el sticker."}
   val filters=crop.filter()+",setpts=PTS-STARTPTS,scale="+side+":"+side+
    ",tpad=stop_mode=clone:stop_duration=0.20,fps="+(samples*1000)+"/"+length+":round=near,format=rgba"
   try {
-   val s=FFmpegKit.executeWithArguments(arrayOf("-y","-v","error","-filter_threads","2","-threads","2",
+   control.ffmpeg("decodificación rápida",arrayOf("-nostdin","-y","-v","error","-filter_threads","2","-threads","2",
     "-ss",seconds(start),"-t",seconds(length),"-i",input,"-map","0:v:0","-an","-sn","-dn",
     "-vf",filters,"-frames:v",samples.toString(),"-threads","1","-f","rawvideo",raw.path))
-   check(ReturnCode.isSuccess(s.returnCode)){"No se pudo decodificar el fragmento"}
    check(raw.length()==frameBytes.toLong()*samples){"El fragmento no tiene todos sus fotogramas"}
    val buf=ByteArray(frameBytes)
    val pixels=ByteBuffer.wrap(buf)
@@ -45,7 +43,8 @@ internal object FastVideoFrames {
       Attempt(15,58,side),Attempt(15,42,320),Attempt(15,30,224),Attempt(15,22,160),
       Attempt(12,20,144),Attempt(10,18,112),Attempt(10,10,80)
      )
-     for(a in attempts){
+     for((attemptIndex,a) in attempts.withIndex()){
+       control.stage("WebP rápido "+(attemptIndex+1))
       val count=ceil(length*a.fps/1000.0).toInt().coerceAtLeast(2)
       val frames=ArrayList<ByteArray>(count)
       val times=ArrayList<Int>(count)

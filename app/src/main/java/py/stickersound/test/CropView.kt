@@ -28,7 +28,7 @@ internal class CropView(context:Context):View(context){
  private val scale=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
   override fun onScale(d:ScaleGestureDetector):Boolean{if(!enabledCrop)return false;setZoom(spec.zoom*d.scaleFactor);return true}
  })
- fun setFrame(b:Bitmap?,reset:Boolean=false){bitmap=b;if(reset)spec=CropSpec();invalidate();changed?.invoke(spec)}
+ fun setFrame(b:Bitmap?,reset:Boolean=false){val previous=bitmap;bitmap=b;if(previous!==b)previous?.recycle();if(reset)spec=CropSpec();invalidate();changed?.invoke(spec)}
  fun setEditable(b:Boolean){enabledCrop=b;invalidate()}
  fun setZoom(z:Float){spec=spec.copy(zoom=z.coerceIn(1f,4f));changed?.invoke(spec);invalidate()}
  fun reset(){spec=CropSpec();changed?.invoke(spec);invalidate()}
