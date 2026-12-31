@@ -15,3 +15,10 @@ Versión 0.3: portada en verde petróleo y turquesa, navegación fija Inicio/Edi
 - Registro de etapas y tiempos con etiqueta StickerRender sin registrar rutas de archivos.
 - Prueba con y sin audio, regresión de reproducción y recorte, limpieza y cancelación.
 - APK de actualización conserva el applicationId de 0.12; solo puede instalarse sobre ella si el certificado coincide. APK independiente tiene otro applicationId y permite probar sin desinstalar 0.12. No comparte sus paquetes locales.
+
+## 0.14 – compresión adaptativa para clips largos
+- En fragmentos desde 5 s, prueba cuatro fotogramas distribuidos por cada calidad antes de codificar toda la animación. Reutiliza las muestras y evita intentos completos cuyo tamaño estimado excede el presupuesto.
+- Conserva recorte de hasta 10 s, canvas 512 x 512, 10–15 fps, límite estricto de 490000 bytes y audio Opus. La resolución de detalle y calidad se adaptan a la complejidad del video.
+- No reintenta el decodificador si el problema es el límite de tamaño WebP. Los errores de procesamiento conservan la fase exacta.
+- Agrega regresión de 10 segundos con y sin audio, con un video sintético VFR de 716 x 552 con audio como primera pista; el video privado del usuario no se sube al repositorio.
+- La APK de actualización conserva el applicationId de 0.13 independiente (trial13); la APK de prueba paralela usa trial14 para preservar datos si la firma de depuración no coincide.

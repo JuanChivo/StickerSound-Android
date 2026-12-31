@@ -129,6 +129,7 @@ internal object Converter{
   fun tryFast(path:String):Boolean {
    return try{FastVideoFrames.encode(path,image,tray,start,length,crop,control);true}
    catch(e:RenderAborted){throw e}
+   catch(e:StickerSizeException){throw e}
    catch(e:Exception){
     control.check()
     Log.w("StickerRender","fast failed phase="+control.phase+" type="+e.javaClass.simpleName)

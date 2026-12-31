@@ -158,7 +158,7 @@ class MainActivity:Activity(){
  val header=mainHeader
  header.addView(ImageView(this).apply{setImageResource(R.drawable.studio_icon);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Logo Sticker Sound Studio"},LinearLayout.LayoutParams(dp(34),dp(34)).apply{rightMargin=dp(8)})
  header.addView(label("Sticker Sound Studio",18f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
- header.addView(label("0.13",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
+ header.addView(label("0.14",12f,accent,true).apply{background=shape(panel,10);setPadding(dp(10),dp(6),dp(10),dp(6))})
  shell.addView(header)
  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(9),dp(20),dp(10));setBackgroundColor(bgColor)}
  scroll=ScrollView(this).apply{isFillViewport=true;addView(root);isVerticalScrollBarEnabled=false}
@@ -505,7 +505,7 @@ class MainActivity:Activity(){
   if(activeRender===control&&!isDestroyed){
    control.cancel();busy=false;refresh()
    status.text="Tiempo agotado · "+control.phase
-   Toast.makeText(this,"El motor tardó demasiado. Si no se libera, fuerza el cierre y abre la app otra vez.",Toast.LENGTH_LONG).show()
+   Toast.makeText(this,"Tiempo agotado en "+control.phase+". Si no se libera, fuerza el cierre y abre la app otra vez.",Toast.LENGTH_LONG).show()
   }
  }
  renderWatchdog=watchdog
@@ -530,7 +530,7 @@ class MainActivity:Activity(){
   runOnUiThread{
    handler.removeCallbacks(watchdog);renderWatchdog=null
    if(activeRender===control){activeRender=null;busy=false}
-   if(!isDestroyed){status.text="Error: "+(e.message?:"No se pudo convertir.");refresh()}
+   if(!isDestroyed){status.text="Error en "+control.phase+": "+(e.message?:"No se pudo convertir.");refresh();Toast.makeText(this,"Error en "+control.phase+": "+(e.message?:"No se pudo convertir."),Toast.LENGTH_LONG).show()}
   }
  }
  }

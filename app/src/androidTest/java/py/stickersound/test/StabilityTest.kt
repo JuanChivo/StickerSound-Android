@@ -63,6 +63,43 @@ class StabilityTest {
    ui{assertFalse(File((field("draft") as File).parentFile,"sound.opus").exists())}
   }finally{ui{activity.finish()};clip.delete()}
  }
+ @Test fun fullTenSecondVariableRateClipWithAndWithoutSound(){
+  val inst=InstrumentationRegistry.getInstrumentation()
+  val c=inst.targetContext
+  val input=File(c.cacheDir,"variable-long.mp4")
+  inst.context.assets.open("variable.mp4").use{src->input.outputStream().use{src.copyTo(it)}}
+  try{
+   for(audio in listOf(true,false)){
+    val begin=android.os.SystemClock.elapsedRealtime()
+    val start=if(audio)0 else 11_000
+    var fast=false
+    val result=Converter.render(c,Uri.fromFile(input),true,start,start+10_000,audio,null,0,0,CropSpec()){if(it=="Ruta rápida completada")fast=true}
+    try{
+     val elapsed=android.os.SystemClock.elapsedRealtime()-begin
+     android.util.Log.i("StickerBenchmark","full10s audio="+audio+" elapsedMs="+elapsed+" bytes="+result.length())
+     assertTrue("Debe completar mediante la ruta rápida",fast)
+     assertTrue(result.length() in 1L..490000L)
+     val drawable=ImageDecoder.decodeDrawable(ImageDecoder.createSource(result))
+     assertTrue(drawable is AnimatedImageDrawable)
+     assertEquals(512,drawable.intrinsicWidth);assertEquals(512,drawable.intrinsicHeight)
+     val b=result.readBytes()
+     fun le(p:Int,n:Int):Int=(0 until n).fold(0){v,i->v or ((b[p+i].toInt() and 255) shl (8*i))}
+     var p=12;var total=0;var frames=0
+     while(p+8<=b.size){
+      val bytes=le(p+4,4);assertTrue(bytes>=0&&bytes<=b.size-p-8)
+      if(String(b,p,4,Charsets.US_ASCII)=="ANMF"){
+       val ms=le(p+20,3);assertTrue(ms in 8..100);total+=ms;frames++
+      }
+      p+=8+bytes+(bytes and 1)
+     }
+     assertEquals(10_000,total);assertTrue(frames>=100)
+     val sound=File(result.parentFile,"sound.opus")
+     if(audio)assertTrue(sound.length() in 1L..256_000L)else assertFalse(sound.exists())
+     assertFalse(File(result.parentFile,"crop.rgba").exists())
+    }finally{result.parentFile?.deleteRecursively()}
+   }
+  }finally{input.delete()}
+ }
  @Test fun cancelledRenderDoesNotCreateDraft(){
   val c=InstrumentationRegistry.getInstrumentation().targetContext
   val control=RenderControl()
