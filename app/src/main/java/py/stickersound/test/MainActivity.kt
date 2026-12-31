@@ -78,7 +78,7 @@ class MainActivity:Activity(){
  private lateinit var zoomLabel:TextView
  private lateinit var resetCrop:Button
  private var frameReady=false
- @Volatile @Volatile private var frameTicket=0
+ @Volatile private var frameTicket=0
  @Volatile private var thumbnailTicket=0
 
  private lateinit var keep:Switch

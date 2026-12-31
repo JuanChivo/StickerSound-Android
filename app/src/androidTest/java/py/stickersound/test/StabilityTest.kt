@@ -56,7 +56,7 @@ class StabilityTest {
    }
    assertTrue("Editor debe cargar el video",until(15_000L){field("frameReady")==true})
    ui{
-    (field("keep") as android.widget.CheckBox).isChecked=false
+    (field("keep") as android.widget.CompoundButton).isChecked=false
     (field("generate") as android.widget.Button).performClick()
    }
    assertTrue("Debe terminar sin audio: "+ui{(field("status") as android.widget.TextView).text},until(45_000L){field("draft")!=null && field("busy")==false})
