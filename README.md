@@ -22,3 +22,10 @@ Versión 0.3: portada en verde petróleo y turquesa, navegación fija Inicio/Edi
 - No reintenta el decodificador si el problema es el límite de tamaño WebP. Los errores de procesamiento conservan la fase exacta.
 - Agrega regresión de 10 segundos con y sin audio, con un video sintético VFR de 716 x 552 con audio como primera pista; el video privado del usuario no se sube al repositorio.
 - La APK de actualización conserva el applicationId de 0.13 independiente (trial13); la APK de prueba paralela usa trial14 para preservar datos si la firma de depuración no coincide.
+
+## 0.15 – presupuesto exacto por fotograma
+- La selección de calidad de 0.14 no era suficiente en el teléfono real: si todos los perfiles fijos excedían 490 KB, podía fallar el resultado incluso después de codificar.
+- Para clips de 5–10 segundos, estima tamaños en el codificador real y distribuye el presupuesto restante entre fotogramas, ajustando solamente los que excedan su cuota. Mantiene canvas 512 x 512 y duración exacta de 10 s a 10–15 fps; en escenas complejas puede reducir la resolución interna/compresión.
+- Incorpora niveles de emergencia de detalle (64, 48, 32, 24 y 16 px) para escenas de tamaño difícil, priorizando completar la duración dentro del límite real. No amplía el límite ni el plazo de 75 s.
+- Prueba sintética adicional con presupuesto de solo 260 KB, más exigente que producción, sin subir el video privado del usuario.
+- Actualización conserva trial14; independiente usa trial15 para evitar conflicto de firma y preservar datos anteriores.

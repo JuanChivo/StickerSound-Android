@@ -100,6 +100,38 @@ class StabilityTest {
    }
   }finally{input.delete()}
  }
+ @Test fun tightBudgetStillProducesTenSecondAnimation(){
+  val inst=InstrumentationRegistry.getInstrumentation()
+  val c=inst.targetContext
+  val work=File(c.cacheDir,"stress-"+java.util.UUID.randomUUID()).apply{mkdirs()}
+  val input=File(work,"variable.mp4")
+  inst.context.assets.open("variable.mp4").use{src->input.outputStream().use{src.copyTo(it)}}
+  val image=File(work,"sticker.webp")
+  val tray=File(work,"tray.png")
+  try{
+   val begin=android.os.SystemClock.elapsedRealtime()
+   // Intentionally much stricter than the production 490 KB limit:
+   // exercise per-frame adjustment, including the smaller emergency tiers.
+   FastVideoFrames.encode(input.path,image,tray,0,10_000,CropSpec(),RenderControl(),260_000)
+   assertTrue(image.length() in 1L..260_000L)
+   val drawable=ImageDecoder.decodeDrawable(ImageDecoder.createSource(image))
+   assertTrue(drawable is AnimatedImageDrawable)
+   assertEquals(512,drawable.intrinsicWidth);assertEquals(512,drawable.intrinsicHeight)
+   val b=image.readBytes()
+   fun le(p:Int,n:Int):Int=(0 until n).fold(0){v,i->v or ((b[p+i].toInt() and 255) shl (8*i))}
+   var p=12;var total=0;var frames=0
+   while(p+8<=b.size){
+    val bytes=le(p+4,4);assertTrue(bytes>=0&&bytes<=b.size-p-8)
+    if(String(b,p,4,Charsets.US_ASCII)=="ANMF"){
+     val ms=le(p+20,3);assertTrue(ms in 8..100);total+=ms;frames++
+    }
+    p+=8+bytes+(bytes and 1)
+   }
+   assertEquals(10_000,total);assertTrue(frames>=100)
+   assertFalse(File(work,"crop.rgba").exists())
+   android.util.Log.i("StickerBenchmark","tightBudget260k elapsedMs="+(android.os.SystemClock.elapsedRealtime()-begin)+" bytes="+image.length())
+  }finally{work.deleteRecursively()}
+ }
  @Test fun cancelledRenderDoesNotCreateDraft(){
   val c=InstrumentationRegistry.getInstrumentation().targetContext
   val control=RenderControl()
